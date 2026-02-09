@@ -1,2 +1,9 @@
 fastapi
 uvicorn[standard]
+gitingest
+langchain-community
+langchain-openai
+python-dotenv
+psycopg2-binary
+langchain-ollama
+supabase
