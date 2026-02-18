@@ -1,5 +1,3 @@
-/* To learn more about Typescript configuration file: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html. */
-/* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
 {
   "compileOnSave": false,
   "compilerOptions": {
@@ -13,7 +11,45 @@
     "experimentalDecorators": true,
     "importHelpers": true,
     "target": "ES2022",
-    "module": "preserve"
+    "module": "preserve",
+    "paths": {
+      "@app/ui/button": [
+        "./libs/ui/button/src/index.ts"
+      ],
+      "@app/ui/utils": [
+        "./libs/ui/utils/src/index.ts"
+      ],
+      "@app/ui/card": [
+        "./libs/ui/card/src/index.ts"
+      ],
+      "@app/ui/sidebar": [
+        "./libs/ui/sidebar/src/index.ts"
+      ],
+      "@app/ui/icon": [
+        "./libs/ui/icon/src/index.ts"
+      ],
+      "@app/ui/input": [
+        "./libs/ui/input/src/index.ts"
+      ],
+      "@app/ui/separator": [
+        "./libs/ui/separator/src/index.ts"
+      ],
+      "@app/ui/sheet": [
+        "./libs/ui/sheet/src/index.ts"
+      ],
+      "@app/ui/skeleton": [
+        "./libs/ui/skeleton/src/index.ts"
+      ],
+      "@app/ui/tooltip": [
+        "./libs/ui/tooltip/src/index.ts"
+      ],
+      "@app/ui/dropdown-menu": [
+        "./libs/ui/dropdown-menu/src/index.ts"
+      ],
+      "@app/ui/avatar": [
+        "./libs/ui/avatar/src/index.ts"
+      ]
+    }
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

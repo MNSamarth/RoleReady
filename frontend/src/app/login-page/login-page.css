@@ -1,0 +1,9 @@
+.login-bg {
+  background-color: #005eff;
+  background-image:
+    radial-gradient(circle farthest-corner at top left, #54d1ff 0%, rgba(225, 243, 97, 0) 50%),
+    radial-gradient(circle farthest-side at top right, #251d91 0%, rgba(181, 176, 177, 0) 10%),
+    radial-gradient(circle farthest-corner at bottom right, #54d1ff 0%, rgba(204, 104, 119, 0) 33%),
+    radial-gradient(circle farthest-corner at top right, #0c056775 0%, rgba(155, 221, 240, 0) 50%),
+    radial-gradient(ellipse at bottom center, #54d1ff 0%, rgba(254, 43, 0, 0) 80%);
+}
