@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.endpoints import greeting
 from app.api.v1.endpoints import ingestion
+from app.api.v1.endpoints import infographics
 
 app = FastAPI()
 
@@ -19,6 +20,7 @@ app.add_middleware(
 
 app.include_router(greeting.router, prefix="/api/v1/greeting", tags=["greeting"])
 app.include_router(ingestion.router, prefix="/api/v1/ingestion", tags=["ingestion"])
+app.include_router(infographics.router, prefix="/api/v1/infographics", tags=["infographics"])
 
 @app.get("/")
 def read_root():

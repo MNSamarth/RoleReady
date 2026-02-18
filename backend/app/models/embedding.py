@@ -10,3 +10,4 @@ class Embedding(BaseModel):
     project_id: Optional[UUID] = None
     document_id: Optional[UUID] = None
     source: str # Literal['github', 'jira', 'confluence', 'uploads']
+    content: str

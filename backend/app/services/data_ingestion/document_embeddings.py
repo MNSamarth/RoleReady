@@ -88,7 +88,8 @@ def prepare_embedding_rows_from_documents(docs_batch):
     embeddings = embed_batch_with_retries(texts)
 
     rows = []
-    for doc_id, proj_id, ck, meta, emb in zip(doc_ids, project_ids, chunk_indexes, metadatas, embeddings):
+    rows = []
+    for doc_id, proj_id, ck, meta, emb, content_text in zip(doc_ids, project_ids, chunk_indexes, metadatas, embeddings, texts):
         emb_id = uuid.uuid4()
         # normalize metadata: keep excerpt small for storage
         meta = dict(meta) if meta else {}
@@ -105,7 +106,8 @@ def prepare_embedding_rows_from_documents(docs_batch):
             chunk_index=ck,
             metadata=meta,
             document_id=uuid.UUID(doc_id),
-            source=source_val
+            source=source_val,
+            content=content_text
         )
         # model_dump(mode='json') yields JSON-serializable dict (UUIDs will be stringified)
         rows.append(embedding_record.model_dump(mode="json"))

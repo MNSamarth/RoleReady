@@ -59,3 +59,6 @@ def ingest_documents(request: DocumentIngestionRequest, background_tasks: Backgr
         return {"message": "Document ingestion started", "project_id": request.project_id, "document_count": len(request.document_ids)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+

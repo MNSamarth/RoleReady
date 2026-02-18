@@ -13,6 +13,7 @@ embeddings_model = OllamaEmbeddings(model=EMBEDDING_MODEL)
 def get_embedding_client():
     return embeddings_model
 
+
 def chunked(iterable: Any, size: int):
     """Yield successive n-sized chunks from iterable."""
     for i in range(0, len(iterable), size):

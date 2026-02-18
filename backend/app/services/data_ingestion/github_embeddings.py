@@ -43,7 +43,8 @@ def process_batch(batch, project_id=None):
             metadata=metadata,
             project_id=project_id,
             document_id=None,
-            source='github' 
+            source='github',
+            content=doc.page_content
         )
 
         # Convert to dict for Supabase insertion (serialization of UUIDs handled by mode='json')
