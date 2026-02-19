@@ -1,17 +1,17 @@
+import logging
+import sys
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import time
 from typing import List
 
-from dotenv import load_dotenv
-from app.models.embedding import Embedding    # your pydantic model
+from app.models.embedding import Embedding
 from app.core.supabase import get_service_role_client
 from app.core.embeddings import chunked, embed_batch_with_retries
 
-load_dotenv()
+logger = logging.getLogger(__name__)
 
 # ---------- CONFIG ----------
-PROJECT_ID = "62b9636b-f43c-4b3a-9ee2-14da954368b9"  # set to the project you want to process, or None to process all
 BATCH_SIZE = 32
 MAX_WORKERS = 4
 # EMBEDDING_MODEL managed in app.core.embeddings
@@ -119,16 +119,16 @@ def process_documents_for_project(project_id=None, document_ids=None):
         delete_q = supabase.schema("RoleReady").table("embedding").delete()
         if document_ids:
             # Delete only for specific docs
-            print(f"Deleting embeddings for {len(document_ids)} documents...")
+            logger.info("Deleting embeddings for %d documents...", len(document_ids))
             delete_q = delete_q.in_("document_id", document_ids)
         elif project_id:
             # Delete all 'uploads' for project
-            print(f"Deleting all 'uploads' embeddings for project {project_id}...")
+            logger.info("Deleting all 'uploads' embeddings for project %s...", project_id)
             delete_q = delete_q.eq("project_id", project_id).eq("source", "uploads")
         
         delete_q.execute()
     except Exception as e:
-        print(f"Error deleting existing embeddings: {e}")
+        logger.error("Error deleting existing embeddings: %s", e)
         # Proceed/Log
 
     # 2. Fetch documents (force fetch even if processed, since we just deleted embeddings)
@@ -137,7 +137,7 @@ def process_documents_for_project(project_id=None, document_ids=None):
     # So we set ignore_processed=True.
     docs = fetch_unprocessed_documents(project_id=project_id, document_ids=document_ids, ignore_processed=True)
     if not docs:
-        print("No documents found to process.")
+        logger.warning("No documents found to process.")
         return 0
 
     # Prepare batches (each batch is a list of docs)
@@ -151,20 +151,20 @@ def process_documents_for_project(project_id=None, document_ids=None):
             try:
                 rows, doc_ids = fut.result()
             except Exception as e:
-                print(f"[batch {batch_idx}] prepare failed: {e}")
+                logger.error("[batch %d] prepare failed: %s", batch_idx, e)
                 continue
 
             if not rows:
-                print(f"[batch {batch_idx}] no rows prepared, skipping")
+                logger.warning("[batch %d] no rows prepared, skipping", batch_idx)
                 continue
 
             # insert to embeddings table
             try:
                 insert_embeddings_batch(rows)
                 inserted_total += len(rows)
-                print(f"[batch {batch_idx}] inserted {len(rows)} embeddings (total={inserted_total})")
+                logger.info("[batch %d] inserted %d embeddings (total=%d)", batch_idx, len(rows), inserted_total)
             except Exception as e:
-                print(f"[batch {batch_idx}] DB insert failed: {e}")
+                logger.error("[batch %d] DB insert failed: %s", batch_idx, e)
                 # do not mark docs processed; they will be retried later
                 continue
 
@@ -172,13 +172,17 @@ def process_documents_for_project(project_id=None, document_ids=None):
             try:
                 mark_documents_processed(doc_ids)
             except Exception as e:
-                print(f"[batch {batch_idx}] marking documents processed failed: {e}")
+                logger.error("[batch %d] marking documents processed failed: %s", batch_idx, e)
 
     return inserted_total
 
 if __name__ == "__main__":
-    project_id_env = PROJECT_ID if PROJECT_ID else None
+    if len(sys.argv) < 2:
+        print("Usage: python -m app.services.data_ingestion.document_embeddings <project_id>")
+        sys.exit(1)
+
+    project_id_arg = sys.argv[1]
     start_ts = time.time()
-    inserted = process_documents_for_project(project_id_env)
+    inserted = process_documents_for_project(project_id_arg)
     elapsed = time.time() - start_ts
     print(f"Done: inserted {inserted} embeddings in {elapsed:.2f}s")

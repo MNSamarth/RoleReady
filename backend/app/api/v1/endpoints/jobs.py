@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from typing import Optional
 from uuid import UUID
+
 from app.core.auth import (
-    AuthenticatedUser,
-    get_current_user,
-    get_project_organization_id,
+    CurrentUser,
     check_member_of_organization,
+    get_project_organization_id,
 )
+from app.models.job import JobType
 from app.services.job_tracker import get_jobs_for_project
 
 router = APIRouter()
@@ -15,8 +16,8 @@ router = APIRouter()
 @router.get("/{project_id}")
 async def list_jobs(
     project_id: UUID,
-    job_type: Optional[str] = Query(None),
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: CurrentUser,
+    job_type: Optional[JobType] = Query(None),
 ):
     """List jobs for a project. Requires organization membership."""
     project_id_str = str(project_id)

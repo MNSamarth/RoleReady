@@ -1,29 +1,53 @@
-import os
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.v1.endpoints import greeting
-from app.api.v1.endpoints import ingestion
-from app.api.v1.endpoints import infographics
-from app.api.v1.endpoints import jobs
+from fastapi.responses import JSONResponse
+
+from app.api.public import public_router
+from app.api.v1.router import v1_router
+from app.core.config import get_settings
+from app.core.exceptions import (
+    DomainError,
+    ExternalServiceError,
+    InfraError,
+    ValidationError,
+)
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 app = FastAPI()
 
-_default_origins = "http://localhost:4200"
-origins = os.getenv("CORS_ORIGINS", _default_origins).split(",")
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in origins],
+    allow_origins=settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-app.include_router(greeting.router, prefix="/api/v1/greeting", tags=["greeting"])
-app.include_router(ingestion.router, prefix="/api/v1/ingestion", tags=["ingestion"])
-app.include_router(infographics.router, prefix="/api/v1/infographics", tags=["infographics"])
-app.include_router(jobs.router, prefix="/api/v1/jobs", tags=["jobs"])
+app.include_router(public_router)
+app.include_router(v1_router)
 
-@app.get("/")
-def read_root():
-    return {"Hello": "World"}
+
+@app.exception_handler(ValidationError)
+async def validation_error_handler(request: Request, exc: ValidationError):
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(DomainError)
+async def domain_error_handler(request: Request, exc: DomainError):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(InfraError)
+async def infra_error_handler(request: Request, exc: InfraError):
+    logger.error("Infrastructure error: %s", exc)
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
+@app.exception_handler(ExternalServiceError)
+async def external_service_error_handler(request: Request, exc: ExternalServiceError):
+    logger.error("External service error: %s", exc)
+    return JSONResponse(status_code=502, content={"detail": str(exc)})

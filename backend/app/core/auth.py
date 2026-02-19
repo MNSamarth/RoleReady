@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from fastapi import HTTPException, Request, Depends
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+
 from app.core.supabase import get_service_role_client
 
 
@@ -28,6 +31,9 @@ async def get_current_user(request: Request) -> AuthenticatedUser:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     return AuthenticatedUser(user_id=response.user.id)
+
+
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 
 
 async def check_member_of_organization(user_id: str, org_id: str) -> None:

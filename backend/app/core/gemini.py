@@ -1,13 +1,15 @@
+import logging
+
 from google import genai
-import os
-from dotenv import load_dotenv
 
-load_dotenv()
+from app.core.config import get_settings
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+logger = logging.getLogger(__name__)
 
-if not GEMINI_API_KEY:
-    print("Warning: GEMINI_API_KEY not found in environment variables.")
+_settings = get_settings()
+
+if not _settings.gemini_api_key:
+    logger.warning("GEMINI_API_KEY not found in environment variables.")
 
 # Lazy-initialized client (avoids crash at import time when key is missing)
 _client: genai.Client | None = None
@@ -15,14 +17,14 @@ _client: genai.Client | None = None
 def _get_client() -> genai.Client:
     global _client
     if _client is None:
-        if not GEMINI_API_KEY:
+        if not _settings.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY is not set")
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        _client = genai.Client(api_key=_settings.gemini_api_key)
     return _client
 
 # Configuration
 # Using the stable model from the new SDK documentation or standard list
-MODEL_NAME = "gemini-2.0-flash" 
+MODEL_NAME = "gemini-2.0-flash"
 
 def generate_content(prompt: str) -> str:
     """
@@ -35,7 +37,7 @@ def generate_content(prompt: str) -> str:
         )
         return response.text
     except Exception as e:
-        print(f"Error generating content with Gemini ({MODEL_NAME}): {e}")
+        logger.error("Error generating content with Gemini (%s): %s", MODEL_NAME, e)
         return ""
 
 def count_tokens(prompt: str) -> int:
@@ -49,7 +51,7 @@ def count_tokens(prompt: str) -> int:
         )
         return response.total_tokens
     except Exception as e:
-        print(f"Error counting tokens: {e}")
+        logger.error("Error counting tokens: %s", e)
         return 0
 
 def generate_image(prompt: str, output_file: str) -> str:
@@ -72,5 +74,5 @@ def generate_image(prompt: str, output_file: str) -> str:
             return output_file
         return ""
     except Exception as e:
-        print(f"Error generating image: {e}")
+        logger.error("Error generating image: %s", e)
         return ""

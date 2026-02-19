@@ -1,6 +1,9 @@
+import logging
 import time
 from typing import List, Any
 from langchain_ollama import OllamaEmbeddings
+
+logger = logging.getLogger(__name__)
 
 # Configuration
 EMBEDDING_MODEL = "nomic-embed-text"
@@ -35,7 +38,7 @@ def embed_batch_with_retries(texts: List[str]) -> List[List[float]]:
         except Exception as e:
             last_exc = e
             sleep_for = RETRY_BACKOFF * attempt
-            print(f"[embed] failed attempt {attempt}/{RETRY_ATTEMPTS}, retrying in {sleep_for}s: {e}")
+            logger.warning("[embed] failed attempt %d/%d, retrying in %.1fs: %s", attempt, RETRY_ATTEMPTS, sleep_for, e)
             time.sleep(sleep_for)
             
     if last_exc:

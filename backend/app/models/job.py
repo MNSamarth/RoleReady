@@ -1,10 +1,10 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 from datetime import datetime
 
-JobType = str  # 'github_ingestion' | 'document_ingestion' | 'infographic_generation'
-JobStatus = str  # 'pending' | 'running' | 'completed' | 'failed'
+JobType = Literal['github_ingestion', 'document_ingestion', 'infographic_generation']
+JobStatus = Literal['pending', 'running', 'completed', 'failed']
 
 
 class Job(BaseModel):

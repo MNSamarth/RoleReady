@@ -1,16 +1,15 @@
-from gitingest import ingest
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from dotenv import load_dotenv
-import os
-from langchain_ollama import OllamaEmbeddings
+import logging
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from gitingest import ingest
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from app.models.embedding import Embedding
 from app.core.supabase import get_service_role_client
 from app.core.embeddings import chunked, embed_batch_with_retries, EMBEDDING_MODEL
-import time
 
-load_dotenv()
+logger = logging.getLogger(__name__)
 
 # ---------- CONFIG ----------
 BATCH_SIZE = 32        # tune: 16 / 32 / 64
@@ -52,14 +51,14 @@ def process_batch(batch, project_id=None):
     return rows
 
 def process_github_repo(project_id, repo_url):
-    print(f"Starting ingestion for {repo_url} (project_id={project_id})")
-    
+    logger.info("Starting ingestion for %s (project_id=%s)", repo_url, project_id)
+
     # 1. Delete existing embeddings for this project and source='github'
     try:
-        print(f"Deleting existing 'github' embeddings for project {project_id}...")
+        logger.info("Deleting existing 'github' embeddings for project %s...", project_id)
         supabase.schema("RoleReady").table("embedding").delete().eq("project_id", project_id).eq("source", "github").execute()
     except Exception as e:
-        print(f"Error deleting existing embeddings: {e}")
+        logger.error("Error deleting existing embeddings: %s", e)
         # Proceeding anyway? Or allow fail? Idempotency implies we should succeed in clean up.
         # But if table empty or permission issue, it might raise.
         # For now, print and proceed, or re-raise if strict.
@@ -71,7 +70,7 @@ def process_github_repo(project_id, repo_url):
     try:
         summary, tree, content = ingest(repo_url)
     except Exception as e:
-        print(f"Failed to ingest repo {repo_url}: {e}")
+        logger.error("Failed to ingest repo %s: %s", repo_url, e)
         raise e
 
     text_splitter = RecursiveCharacterTextSplitter(
@@ -82,11 +81,11 @@ def process_github_repo(project_id, repo_url):
 
     # Chunk content
     docs = text_splitter.create_documents([content])
-    print(f"Created {len(docs)} document chunks")
+    logger.info("Created %d document chunks", len(docs))
 
     # Prepare batches
     batches = list(chunked(docs, BATCH_SIZE))
-    print(f"Prepared {len(batches)} batches (batch_size={BATCH_SIZE})")
+    logger.info("Prepared %d batches (batch_size=%d)", len(batches), BATCH_SIZE)
 
     inserted = 0
     embed_errors = 0
@@ -104,20 +103,20 @@ def process_github_repo(project_id, repo_url):
                 rows = future.result()
             except Exception as e:
                 embed_errors += 1
-                print(f"[batch {batch_idx}] embedding failed: {e}")
+                logger.error("[batch %d] embedding failed: %s", batch_idx, e)
                 continue
 
             try:
                 resp = supabase.schema("RoleReady").table("embedding").insert(rows).execute()
                 inserted += len(resp.data)
-                print(f"[batch {batch_idx}] inserted {len(resp.data)} rows (total={inserted})")
+                logger.info("[batch %d] inserted %d rows (total=%d)", batch_idx, len(resp.data), inserted)
             except Exception as e:
                 db_errors += 1
-                print(f"[batch {batch_idx}] DB insert failed: {type(e).__name__}: {e}")
+                logger.error("[batch %d] DB insert failed: %s: %s", batch_idx, type(e).__name__, e)
 
     end = time.time()
     elapsed = end - start
-    print(f"Done. Inserted {inserted} rows in {elapsed:.2f}s (embed_errors={embed_errors}, db_errors={db_errors})")
+    logger.info("Done. Inserted %d rows in %.2fs (embed_errors=%d, db_errors=%d)", inserted, elapsed, embed_errors, db_errors)
 
     if inserted == 0 and len(docs) > 0:
         if embed_errors > 0:

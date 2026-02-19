@@ -3,11 +3,12 @@ from typing import Optional
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 from app.core.supabase import get_service_role_client
+from app.models.job import JobType, JobStatus
 
 logger = logging.getLogger(__name__)
 
 
-def create_job(project_id: str, user_id: str, job_type: str) -> dict:
+def create_job(project_id: str, user_id: str, job_type: JobType) -> dict:
     """Insert a new job row with status='pending'. Returns the created row."""
     client = get_service_role_client()
     try:
@@ -37,7 +38,7 @@ def create_job(project_id: str, user_id: str, job_type: str) -> dict:
 
 def update_job_status(
     job_id: str,
-    status: str,
+    status: JobStatus,
     error_message: Optional[str] = None,
 ) -> None:
     """Update a job's status and optionally set an error message."""
@@ -53,7 +54,7 @@ def update_job_status(
 
 def get_jobs_for_project(
     project_id: str,
-    job_type: Optional[str] = None,
+    job_type: Optional[JobType] = None,
 ) -> list[dict]:
     """Fetch jobs for a project, optionally filtered by job_type. Most recent first."""
     client = get_service_role_client()

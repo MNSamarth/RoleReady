@@ -7,4 +7,5 @@ langchain-ollama
 supabase
 google-genai
 pydantic
+pydantic-settings
 langchain-text-splitters

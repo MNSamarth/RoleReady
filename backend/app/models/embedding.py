@@ -1,6 +1,8 @@
 from uuid import UUID
-from typing import List, Optional, Any, Dict
-from pydantic import BaseModel, Field
+from typing import Dict, List, Literal, Optional, Any
+from pydantic import BaseModel
+
+EmbeddingSource = Literal['github', 'jira', 'confluence', 'uploads']
 
 class Embedding(BaseModel):
     id: UUID
@@ -9,5 +11,5 @@ class Embedding(BaseModel):
     metadata: Dict[str, Any]
     project_id: Optional[UUID] = None
     document_id: Optional[UUID] = None
-    source: str # Literal['github', 'jira', 'confluence', 'uploads']
+    source: EmbeddingSource
     content: str

@@ -1,8 +1,12 @@
-from app.core.supabase import get_service_role_client
-from app.core.gemini import generate_content, count_tokens, generate_image
+import logging
 import os
 import sys
 from typing import List, Optional, Dict, Any
+
+from app.core.supabase import get_service_role_client
+from app.core.gemini import generate_content, count_tokens, generate_image
+
+logger = logging.getLogger(__name__)
 
 MAX_CHARS = 30000
 OUTPUT_DIR = "static/infographics"
@@ -17,7 +21,7 @@ def fetch_project_embeddings(project_id: str) -> List[str]:
         response = supabase.schema("RoleReady").table("embedding").select("content").eq("project_id", project_id).execute()
         return [item['content'] for item in response.data if item.get('content')]
     except Exception as e:
-        print(f"Error fetching embeddings: {e}")
+        logger.error("Error fetching embeddings: %s", e)
         return []
 
 def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
@@ -25,20 +29,20 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     Generates an infographic (text outline + image) for a given project.
     Returns a dictionary containing the generated text and the image URL.
     """
-    print(f"Fetching data for project: {project_id}...")
+    logger.info("Fetching data for project: %s", project_id)
     contents = fetch_project_embeddings(project_id)
-    print(f"fetch_project_embeddings returned {len(contents)} items for project {project_id}")
+    logger.info("fetch_project_embeddings returned %d items for project %s", len(contents), project_id)
 
     if not contents:
-        print(f"No content found for project {project_id}.")
+        logger.warning("No content found for project %s.", project_id)
         return None
 
-    print(f"Found {len(contents)} chunks of content. Preparing prompt...")
+    logger.info("Found %d chunks of content. Preparing prompt...", len(contents))
     
     full_text = "\n\n".join(contents)
     
     if len(full_text) > MAX_CHARS:
-        print(f"Content length {len(full_text)} exceeds limit. Truncating to {MAX_CHARS} chars.")
+        logger.debug("Content length %d exceeds limit. Truncating to %d chars.", len(full_text), MAX_CHARS)
         full_text = full_text[:MAX_CHARS] + "...(truncated)"
     
     prompt_text = f"""
@@ -76,17 +80,17 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     # tokens = count_tokens(prompt_text)
     # print(f"Input Token Count: {tokens}")
 
-    print("Calling Gemini API for Text Outline...")
+    logger.info("Calling Gemini API for Text Outline...")
     text_result = generate_content(prompt_text)
 
     if not text_result:
-        print("Failed to generate text outline.")
+        logger.error("Failed to generate text outline.")
         return {"text": None, "error": "ai_generation_failed"}
 
-    print("Successfully generated text outline.")
+    logger.info("Successfully generated text outline.")
 
     # 2. Generate Image
-    print("Generating visual prompt for image generation...")
+    logger.info("Generating visual prompt for image generation...")
     prompt_visual = f"""
     Create a detailed visual prompt for an AI image generator (like Imagen) to create a high-quality, professional technical infographic image.
     
@@ -104,7 +108,7 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     visual_prompt = generate_content(prompt_visual)
     
     if not visual_prompt:
-        print("Failed to generate specific visual prompt. Using fallback.")
+        logger.warning("Failed to generate specific visual prompt. Using fallback.")
         visual_prompt = (
             "A high-quality, professional technical infographic image titled 'Project Architecture'. "
             "Visual style: Modern, clean, blueprint or glassmorphism style. "
@@ -113,25 +117,25 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
             "Blue and teal color palette."
         )
 
-    print(f"Visual Prompt: {visual_prompt[:100]}...")
+    logger.debug("Visual Prompt: %s...", visual_prompt[:100])
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     output_path = os.path.join(OUTPUT_DIR, f"{project_id}.png")
     
-    print(f"Calling Imagen API to generate image at {output_path}...")
+    logger.info("Calling Imagen API to generate image at %s...", output_path)
     image_path = generate_image(visual_prompt, output_path)
     
     if not image_path:
-         print("Failed to generate infographic image.")
+         logger.error("Failed to generate infographic image.")
          return {
             "text": text_result,
             "image_url": None
         }
 
-    print(f"Successfully generated infographic image: {image_path}")
+    logger.info("Successfully generated infographic image: %s", image_path)
         
     # Upload to Supabase Storage
-    print("Uploading to Supabase Storage...")
+    logger.info("Uploading to Supabase Storage...")
     supabase = get_service_role_client()
     try:
         with open(image_path, 'rb') as f:
@@ -145,10 +149,10 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
             file_options={"content-type": "image/png", "upsert": "true"}
         )
         
-        print(f"Successfully uploaded to Supabase Storage: {storage_path}")
-        
+        logger.info("Successfully uploaded to Supabase Storage: %s", storage_path)
+
         public_url = supabase.storage.from_(BUCKET_NAME).get_public_url(storage_path)
-        print(f"Public URL: {public_url}")
+        logger.info("Public URL: %s", public_url)
         
         return {
             "text": text_result,
@@ -156,7 +160,7 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
         }
         
     except Exception as e:
-        print(f"Error uploading to Supabase: {e}")
+        logger.error("Error uploading to Supabase: %s", e)
         return {
             "text": text_result,
             "image_url": None,

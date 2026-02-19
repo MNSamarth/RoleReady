@@ -1,16 +1,17 @@
 import logging
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
+
+from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel, HttpUrl
-from uuid import UUID
 from typing import List
-from app.services.data_ingestion.github_embeddings import process_github_repo
-from app.services.data_ingestion.document_embeddings import process_documents_for_project
+from uuid import UUID
+
 from app.core.auth import (
-    AuthenticatedUser,
-    get_current_user,
-    get_project_organization_id,
+    CurrentUser,
     check_member_of_organization,
+    get_project_organization_id,
 )
+from app.services.data_ingestion.document_embeddings import process_documents_for_project
+from app.services.data_ingestion.github_embeddings import process_github_repo
 from app.services.job_tracker import create_job, update_job_status
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ def _run_document_ingestion(project_id: str, document_ids: list[str], job_id: st
 async def ingest_github_repo(
     request: GithubIngestionRequest,
     background_tasks: BackgroundTasks,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: CurrentUser,
 ):
     """Trigger GitHub ingestion in the background."""
     project_id_str = str(request.project_id)
@@ -79,7 +80,7 @@ async def ingest_github_repo(
 async def ingest_documents(
     request: DocumentIngestionRequest,
     background_tasks: BackgroundTasks,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: CurrentUser,
 ):
     """Trigger ingestion for specific documents in the background."""
     project_id_str = str(request.project_id)
