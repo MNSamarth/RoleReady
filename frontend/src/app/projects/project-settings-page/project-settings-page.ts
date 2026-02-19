@@ -9,8 +9,16 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideArrowLeft, lucideCheck, lucideCircleAlert } from '@ng-icons/lucide';
+import {
+  lucideArrowLeft,
+  lucideArrowRight,
+  lucideCheck,
+  lucideCircleAlert,
+  lucideRefreshCw,
+  lucideSparkles,
+} from '@ng-icons/lucide';
 import { HlmAlertImports } from '@app/ui/alert';
+import { HlmBadgeImports } from '@app/ui/badge';
 import { HlmButtonImports } from '@app/ui/button';
 import { HlmCardImports } from '@app/ui/card';
 import { HlmIconImports } from '@app/ui/icon';
@@ -20,6 +28,7 @@ import { HlmSkeletonImports } from '@app/ui/skeleton';
 import { HlmSpinnerImports } from '@app/ui/spinner';
 import { ProjectFacade } from '../../services/project.facade';
 import { OrganizationFacade } from '../../services/organization.facade';
+import { IngestionFacade } from '../../services/ingestion.facade';
 import type { Project } from '../../domain/project.types';
 
 @Component({
@@ -29,6 +38,7 @@ import type { Project } from '../../domain/project.types';
     RouterLink,
     NgIcon,
     HlmAlertImports,
+    HlmBadgeImports,
     HlmButtonImports,
     HlmCardImports,
     HlmIconImports,
@@ -37,7 +47,10 @@ import type { Project } from '../../domain/project.types';
     HlmSkeletonImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideArrowLeft, lucideCheck, lucideCircleAlert })],
+  providers: [
+    provideIcons({ lucideArrowLeft, lucideArrowRight, lucideCheck, lucideCircleAlert, lucideRefreshCw, lucideSparkles }),
+    IngestionFacade,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto max-w-4xl space-y-8">
@@ -120,7 +133,8 @@ import type { Project } from '../../domain/project.types';
                   id="edit-name"
                   type="text"
                   required
-                  [(ngModel)]="projectName"
+                  [ngModel]="projectName()"
+                  (ngModelChange)="projectName.set($event)"
                   name="projectName"
                   class="w-full max-w-md"
                 />
@@ -131,7 +145,8 @@ import type { Project } from '../../domain/project.types';
                   hlmInput
                   id="edit-description"
                   type="text"
-                  [(ngModel)]="projectDescription"
+                  [ngModel]="projectDescription()"
+                  (ngModelChange)="projectDescription.set($event)"
                   name="projectDescription"
                   class="w-full max-w-md"
                 />
@@ -155,7 +170,8 @@ import type { Project } from '../../domain/project.types';
                   id="edit-github"
                   type="url"
                   placeholder="https://github.com/org/repo"
-                  [(ngModel)]="githubLink"
+                  [ngModel]="githubLink()"
+                  (ngModelChange)="githubLink.set($event)"
                   name="githubLink"
                   class="w-full max-w-md"
                 />
@@ -167,7 +183,8 @@ import type { Project } from '../../domain/project.types';
                   id="edit-jira"
                   type="url"
                   placeholder="https://org.atlassian.net/browse/PROJECT"
-                  [(ngModel)]="jiraLink"
+                  [ngModel]="jiraLink()"
+                  (ngModelChange)="jiraLink.set($event)"
                   name="jiraLink"
                   class="w-full max-w-md"
                 />
@@ -179,7 +196,8 @@ import type { Project } from '../../domain/project.types';
                   id="edit-confluence"
                   type="url"
                   placeholder="https://org.atlassian.net/wiki/spaces/PROJECT"
-                  [(ngModel)]="confluenceLink"
+                  [ngModel]="confluenceLink()"
+                  (ngModelChange)="confluenceLink.set($event)"
                   name="confluenceLink"
                   class="w-full max-w-md"
                 />
@@ -199,12 +217,109 @@ import type { Project } from '../../domain/project.types';
             }
           </button>
         </div>
+
+        <hr />
+
+        <!-- Data Sync -->
+        @if (savedGithubLink()) {
+          <section hlmCard>
+            <div hlmCardHeader>
+              <h2 hlmCardTitle>Data Sync</h2>
+              <p hlmCardDescription>
+                Sync data from
+                <a [href]="savedGithubLink()!" target="_blank" rel="noopener noreferrer" class="underline">
+                  {{ savedGithubLink() }}
+                </a>
+              </p>
+            </div>
+            <div hlmCardContent>
+              @if (hasUnsavedChanges()) {
+                <p class="text-sm text-muted-foreground">Save your changes before syncing.</p>
+              } @else {
+                <div class="flex items-center gap-4">
+                  @switch (githubSyncStatus()) {
+                    @case ('idle') {
+                      <button
+                        hlmBtn
+                        variant="outline"
+                        size="sm"
+                        [disabled]="ingestionFacade.isStarting()"
+                        (click)="onSyncGithub()"
+                      >
+                        <ng-icon name="lucideRefreshCw" />
+                        Sync GitHub
+                      </button>
+                    }
+                    @case ('pending') {
+                      <div class="flex items-center gap-2 text-sm text-muted-foreground">
+                        <hlm-spinner class="text-sm" />
+                        Starting sync...
+                      </div>
+                    }
+                    @case ('running') {
+                      <div class="flex items-center gap-2 text-sm text-muted-foreground">
+                        <hlm-spinner class="text-sm" />
+                        Syncing GitHub data...
+                      </div>
+                    }
+                    @case ('completed') {
+                      <div class="flex items-center gap-3">
+                        <span hlmBadge class="bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                          <ng-icon name="lucideCheck" />
+                          Synced
+                        </span>
+                        <button hlmBtn variant="outline" size="sm" (click)="onSyncGithub()">
+                          <ng-icon name="lucideRefreshCw" />
+                          Re-sync
+                        </button>
+                      </div>
+                    }
+                    @case ('failed') {
+                      <div class="flex items-center gap-3">
+                        <span hlmBadge variant="destructive">Failed</span>
+                        <button hlmBtn variant="outline" size="sm" (click)="onSyncGithub()">
+                          <ng-icon name="lucideRefreshCw" />
+                          Retry
+                        </button>
+                      </div>
+                      @if (ingestionFacade.latestGithubJob()?.errorMessage) {
+                        <p class="text-sm text-destructive mt-2">
+                          {{ ingestionFacade.latestGithubJob()!.errorMessage }}
+                        </p>
+                      }
+                    }
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- Generate Content -->
+        <section hlmCard class="border-primary/20 bg-primary/5">
+          <div hlmCardHeader>
+            <div class="flex items-center gap-2">
+              <ng-icon name="lucideSparkles" class="text-primary" />
+              <h2 hlmCardTitle>Generate Content</h2>
+            </div>
+            <p hlmCardDescription>
+              Create infographics, audio, and more from your project's data sources.
+            </p>
+          </div>
+          <div hlmCardContent>
+            <a hlmBtn [routerLink]="generateLink()">
+              Generate
+              <ng-icon name="lucideArrowRight" />
+            </a>
+          </div>
+        </section>
       }
     </div>
   `,
 })
 export class ProjectSettingsPage implements OnInit {
   protected readonly projectFacade = inject(ProjectFacade);
+  protected readonly ingestionFacade = inject(IngestionFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   private readonly route = inject(ActivatedRoute);
 
@@ -212,6 +327,12 @@ export class ProjectSettingsPage implements OnInit {
     const slug = this.orgFacade.activeOrgSlug();
     const projectId = this.route.snapshot.paramMap.get('projectId');
     return `/${slug}/projects/${projectId}`;
+  });
+
+  protected readonly generateLink = computed(() => {
+    const slug = this.orgFacade.activeOrgSlug();
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    return `/${slug}/projects/${projectId}/generate`;
   });
 
   protected readonly isLoading = signal(true);
@@ -223,11 +344,31 @@ export class ProjectSettingsPage implements OnInit {
     return this.projectFacade.projects().find((p) => p.id === projectId) ?? null;
   });
 
-  protected projectName = '';
-  protected projectDescription = '';
-  protected githubLink = '';
-  protected jiraLink = '';
-  protected confluenceLink = '';
+  protected readonly savedGithubLink = computed(() => this.project()?.githubLink ?? null);
+
+  protected readonly hasUnsavedChanges = computed(() => {
+    const proj = this.project();
+    if (!proj) return false;
+    return (
+      this.projectName().trim() !== proj.projectName ||
+      this.projectDescription().trim() !== (proj.projectDescription ?? '') ||
+      (this.githubLink().trim() || null) !== proj.githubLink ||
+      (this.jiraLink().trim() || null) !== proj.jiraLink ||
+      (this.confluenceLink().trim() || null) !== proj.confluenceLink
+    );
+  });
+
+  protected readonly githubSyncStatus = computed(() => {
+    const job = this.ingestionFacade.latestGithubJob();
+    if (!job) return 'idle' as const;
+    return job.status;
+  });
+
+  protected projectName = signal('');
+  protected projectDescription = signal('');
+  protected githubLink = signal('');
+  protected jiraLink = signal('');
+  protected confluenceLink = signal('');
 
   async ngOnInit(): Promise<void> {
     const error = await this.projectFacade.loadProjects();
@@ -239,6 +380,11 @@ export class ProjectSettingsPage implements OnInit {
     }
 
     this.populateForm(this.project());
+
+    const proj = this.project();
+    if (proj) {
+      await this.ingestionFacade.checkForActiveJob(proj.id);
+    }
   }
 
   protected async onSave(): Promise<void> {
@@ -249,11 +395,11 @@ export class ProjectSettingsPage implements OnInit {
     this.saveSuccess.set(false);
 
     const error = await this.projectFacade.updateProject(proj.id, {
-      projectName: this.projectName.trim(),
-      projectDescription: this.projectDescription.trim(),
-      githubLink: this.githubLink.trim() || null,
-      jiraLink: this.jiraLink.trim() || null,
-      confluenceLink: this.confluenceLink.trim() || null,
+      projectName: this.projectName().trim(),
+      projectDescription: this.projectDescription().trim(),
+      githubLink: this.githubLink().trim() || null,
+      jiraLink: this.jiraLink().trim() || null,
+      confluenceLink: this.confluenceLink().trim() || null,
     });
 
     if (error) {
@@ -265,12 +411,22 @@ export class ProjectSettingsPage implements OnInit {
     this.populateForm(this.project());
   }
 
+  protected async onSyncGithub(): Promise<void> {
+    const proj = this.project();
+    if (!proj?.githubLink) return;
+
+    const error = await this.ingestionFacade.startGithubIngestion(proj.id, proj.githubLink);
+    if (error) {
+      this.saveError.set(error.message);
+    }
+  }
+
   private populateForm(project: Project | null): void {
     if (!project) return;
-    this.projectName = project.projectName;
-    this.projectDescription = project.projectDescription ?? '';
-    this.githubLink = project.githubLink ?? '';
-    this.jiraLink = project.jiraLink ?? '';
-    this.confluenceLink = project.confluenceLink ?? '';
+    this.projectName.set(project.projectName);
+    this.projectDescription.set(project.projectDescription ?? '');
+    this.githubLink.set(project.githubLink ?? '');
+    this.jiraLink.set(project.jiraLink ?? '');
+    this.confluenceLink.set(project.confluenceLink ?? '');
   }
 }

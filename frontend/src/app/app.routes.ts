@@ -12,6 +12,7 @@ import { InvitePage } from './invite-page/invite-page';
 import { NoOrganizationPage } from './no-organization-page/no-organization-page';
 import { MembersPage } from './settings/members-page/members-page';
 import { ProjectDetailPage } from './projects/project-detail-page/project-detail-page';
+import { ProjectGeneratePage } from './projects/project-generate-page/project-generate-page';
 import { ProjectSettingsPage } from './projects/project-settings-page/project-settings-page';
 import { ProjectsPage } from './projects/projects-page/projects-page';
 import { VideoPlayer } from './video-player/video-player';
@@ -36,6 +37,11 @@ export const routes: Routes = [
         path: 'projects/:projectId/settings',
         canActivate: [adminGuard],
         component: ProjectSettingsPage,
+      },
+      {
+        path: 'projects/:projectId/generate',
+        canActivate: [adminGuard],
+        component: ProjectGeneratePage,
       },
       {
         path: 'settings',

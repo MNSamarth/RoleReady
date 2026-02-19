@@ -9,8 +9,16 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GEMINI_API_KEY:
     print("Warning: GEMINI_API_KEY not found in environment variables.")
 
-# Initialize client
-client = genai.Client(api_key=GEMINI_API_KEY)
+# Lazy-initialized client (avoids crash at import time when key is missing)
+_client: genai.Client | None = None
+
+def _get_client() -> genai.Client:
+    global _client
+    if _client is None:
+        if not GEMINI_API_KEY:
+            raise RuntimeError("GEMINI_API_KEY is not set")
+        _client = genai.Client(api_key=GEMINI_API_KEY)
+    return _client
 
 # Configuration
 # Using the stable model from the new SDK documentation or standard list
@@ -21,7 +29,7 @@ def generate_content(prompt: str) -> str:
     Generates content using the google-genai SDK.
     """
     try:
-        response = client.models.generate_content(
+        response = _get_client().models.generate_content(
             model=MODEL_NAME,
             contents=prompt
         )
@@ -35,7 +43,7 @@ def count_tokens(prompt: str) -> int:
     Counts the number of tokens in the prompt.
     """
     try:
-        response = client.models.count_tokens(
+        response = _get_client().models.count_tokens(
             model=MODEL_NAME,
             contents=prompt
         )
@@ -50,7 +58,7 @@ def generate_image(prompt: str, output_file: str) -> str:
     """
     IMAGE_MODEL = "imagen-4.0-generate-001"
     try:
-        response = client.models.generate_images(
+        response = _get_client().models.generate_images(
             model=IMAGE_MODEL,
             prompt=prompt,
             config=genai.types.GenerateImagesConfig(

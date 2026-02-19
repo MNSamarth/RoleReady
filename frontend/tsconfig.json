@@ -72,6 +72,12 @@
       ],
       "@app/ui/form-field": [
         "./libs/ui/form-field/src/index.ts"
+      ],
+      "@app/ui/item": [
+        "./libs/ui/item/src/index.ts"
+      ],
+      "@app/ui/dialog": [
+        "./libs/ui/dialog/src/index.ts"
       ]
     }
   },

@@ -5,7 +5,7 @@ from typing import List
 
 from dotenv import load_dotenv
 from app.models.embedding import Embedding    # your pydantic model
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_service_role_client
 from app.core.embeddings import chunked, embed_batch_with_retries
 
 load_dotenv()
@@ -19,7 +19,7 @@ MAX_WORKERS = 4
 DOCUMENT_FETCH_LIMIT = 1000   # safety cap per run
 # ----------------------------
 
-supabase = get_supabase_client()
+supabase = get_service_role_client()
 
 # Helpers
 

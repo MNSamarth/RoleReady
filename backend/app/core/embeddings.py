@@ -3,7 +3,7 @@ from typing import List, Any
 from langchain_ollama import OllamaEmbeddings
 
 # Configuration
-EMBEDDING_MODEL = "qwen3-embedding:8b"
+EMBEDDING_MODEL = "nomic-embed-text"
 RETRY_ATTEMPTS = 3
 RETRY_BACKOFF = 1.0
 

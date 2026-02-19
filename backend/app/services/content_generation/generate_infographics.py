@@ -1,4 +1,4 @@
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_service_role_client
 from app.core.gemini import generate_content, count_tokens, generate_image
 import os
 import sys
@@ -12,7 +12,7 @@ def fetch_project_embeddings(project_id: str) -> List[str]:
     """
     Fetches all embeddings for a given project ID from Supabase.
     """
-    supabase = get_supabase_client()
+    supabase = get_service_role_client()
     try:
         response = supabase.schema("RoleReady").table("embedding").select("content").eq("project_id", project_id).execute()
         return [item['content'] for item in response.data if item.get('content')]
@@ -27,7 +27,8 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     """
     print(f"Fetching data for project: {project_id}...")
     contents = fetch_project_embeddings(project_id)
-    
+    print(f"fetch_project_embeddings returned {len(contents)} items for project {project_id}")
+
     if not contents:
         print(f"No content found for project {project_id}.")
         return None
@@ -80,7 +81,7 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
 
     if not text_result:
         print("Failed to generate text outline.")
-        return None
+        return {"text": None, "error": "ai_generation_failed"}
 
     print("Successfully generated text outline.")
 
@@ -131,7 +132,7 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
         
     # Upload to Supabase Storage
     print("Uploading to Supabase Storage...")
-    supabase = get_supabase_client()
+    supabase = get_service_role_client()
     try:
         with open(image_path, 'rb') as f:
             file_content = f.read()

@@ -6,8 +6,8 @@ from langchain_ollama import OllamaEmbeddings
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from app.models.embedding import Embedding
-from app.core.supabase import get_supabase_client
-from app.core.embeddings import chunked, embed_batch_with_retries
+from app.core.supabase import get_service_role_client
+from app.core.embeddings import chunked, embed_batch_with_retries, EMBEDDING_MODEL
 import time
 
 load_dotenv()
@@ -20,7 +20,7 @@ MAX_WORKERS = 4        # tune by CPU / Ollama setup
 # ----------------------------
 
 # Init Supabase client
-supabase = get_supabase_client()
+supabase = get_service_role_client()
 
 # ---------- helpers ----------
 
@@ -89,6 +89,8 @@ def process_github_repo(project_id, repo_url):
     print(f"Prepared {len(batches)} batches (batch_size={BATCH_SIZE})")
 
     inserted = 0
+    embed_errors = 0
+    db_errors = 0
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = {
@@ -101,20 +103,32 @@ def process_github_repo(project_id, repo_url):
             try:
                 rows = future.result()
             except Exception as e:
+                embed_errors += 1
                 print(f"[batch {batch_idx}] embedding failed: {e}")
                 continue
 
             try:
-                # Using Supabase client to insert to 'embeddings' table
-                data, count = supabase.schema("RoleReady").table("embedding").insert(rows).execute()
-                inserted += len(rows)  
-                print(f"[batch {batch_idx}] inserted {len(rows)} rows (total={inserted})")
+                resp = supabase.schema("RoleReady").table("embedding").insert(rows).execute()
+                inserted += len(resp.data)
+                print(f"[batch {batch_idx}] inserted {len(resp.data)} rows (total={inserted})")
             except Exception as e:
-                print(f"[batch {batch_idx}] DB insert failed: {e}")
+                db_errors += 1
+                print(f"[batch {batch_idx}] DB insert failed: {type(e).__name__}: {e}")
 
     end = time.time()
     elapsed = end - start
-    print(f"Done. Inserted {inserted} rows in {elapsed:.2f}s")
+    print(f"Done. Inserted {inserted} rows in {elapsed:.2f}s (embed_errors={embed_errors}, db_errors={db_errors})")
+
+    if inserted == 0 and len(docs) > 0:
+        if embed_errors > 0:
+            raise RuntimeError(
+                f"Embedding generation failed for all {len(batches)} batches. "
+                f"Is the Ollama model '{EMBEDDING_MODEL}' running? (ollama run {EMBEDDING_MODEL})"
+            )
+        if db_errors > 0:
+            raise RuntimeError(f"All {db_errors} database inserts failed. Check Supabase permissions.")
+        raise RuntimeError(f"Ingestion produced {len(docs)} chunks but 0 were saved to the database")
+
     return {"inserted_count": inserted, "elapsed_seconds": elapsed}
 
 if __name__ == "__main__":
