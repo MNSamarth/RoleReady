@@ -1,5 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormsModule, NgForm } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCheck,
@@ -334,6 +341,8 @@ export class MembersPage implements OnInit {
   protected readonly orgFacade = inject(OrganizationFacade);
   private readonly authFacade = inject(AuthFacade);
 
+  private readonly inviteForm = viewChild<NgForm>('inviteForm');
+
   protected inviteEmail = '';
   protected inviteRole: OrganizationRole = 'member';
   protected readonly inviteSending = signal(false);
@@ -379,6 +388,7 @@ export class MembersPage implements OnInit {
       return;
     }
 
+    this.inviteForm()?.resetForm({ email: '', role: 'member' });
     this.inviteEmail = '';
     this.inviteRole = 'member';
   }
