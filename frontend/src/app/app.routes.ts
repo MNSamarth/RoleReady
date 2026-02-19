@@ -1,22 +1,50 @@
 import { Routes } from '@angular/router';
+import { AccountPage } from './account/account-page';
 import { Dashboard } from './dashboard/dashboard';
+import { adminGuard } from './guards/admin.guard';
 import { authGuard } from './guards/auth.guard';
 import { guestGuard } from './guards/guest.guard';
+import { orgGuard } from './guards/org.guard';
 import { LandingPage } from './landing-page/landing-page';
 import { MainLayoutComponent } from './layout/main-layout';
 import { LoginPage } from './login-page/login-page';
+import { InvitePage } from './invite-page/invite-page';
+import { NoOrganizationPage } from './no-organization-page/no-organization-page';
+import { MembersPage } from './settings/members-page/members-page';
+import { ProjectDetailPage } from './projects/project-detail-page/project-detail-page';
+import { ProjectSettingsPage } from './projects/project-settings-page/project-settings-page';
+import { ProjectsPage } from './projects/projects-page/projects-page';
 import { VideoPlayer } from './video-player/video-player';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: LandingPage },
   { path: 'login', canActivate: [guestGuard], component: LoginPage },
+  { path: 'invite', component: InvitePage },
+  { path: 'no-organization', canActivate: [authGuard], component: NoOrganizationPage },
   {
-    path: '',
+    path: ':orgSlug',
     component: MainLayoutComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, orgGuard],
     children: [
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+      { path: 'account', component: AccountPage },
       { path: 'dashboard', component: Dashboard },
-      { path: 'train', component: VideoPlayer },
+      { path: 'training', component: VideoPlayer },
+      { path: 'projects', component: ProjectsPage },
+      { path: 'projects/:projectId', component: ProjectDetailPage },
+      {
+        path: 'projects/:projectId/settings',
+        canActivate: [adminGuard],
+        component: ProjectSettingsPage,
+      },
+      {
+        path: 'settings',
+        canActivate: [adminGuard],
+        children: [
+          { path: '', redirectTo: 'members', pathMatch: 'full' },
+          { path: 'members', component: MembersPage },
+        ],
+      },
     ],
   },
 ];

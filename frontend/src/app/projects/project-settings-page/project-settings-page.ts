@@ -1,0 +1,276 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideArrowLeft, lucideCheck, lucideCircleAlert } from '@ng-icons/lucide';
+import { HlmAlertImports } from '@app/ui/alert';
+import { HlmButtonImports } from '@app/ui/button';
+import { HlmCardImports } from '@app/ui/card';
+import { HlmIconImports } from '@app/ui/icon';
+import { HlmInputImports } from '@app/ui/input';
+import { HlmLabelImports } from '@app/ui/label';
+import { HlmSkeletonImports } from '@app/ui/skeleton';
+import { HlmSpinnerImports } from '@app/ui/spinner';
+import { ProjectFacade } from '../../services/project.facade';
+import { OrganizationFacade } from '../../services/organization.facade';
+import type { Project } from '../../domain/project.types';
+
+@Component({
+  selector: 'app-project-settings-page',
+  imports: [
+    FormsModule,
+    RouterLink,
+    NgIcon,
+    HlmAlertImports,
+    HlmButtonImports,
+    HlmCardImports,
+    HlmIconImports,
+    HlmInputImports,
+    HlmLabelImports,
+    HlmSkeletonImports,
+    HlmSpinnerImports,
+  ],
+  providers: [provideIcons({ lucideArrowLeft, lucideCheck, lucideCircleAlert })],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="mx-auto max-w-4xl space-y-8">
+      <header>
+        <a hlmBtn variant="ghost" size="sm" [routerLink]="backLink()" class="mb-4 -ml-2">
+          <ng-icon name="lucideArrowLeft" />
+          Back to project
+        </a>
+        @if (project()) {
+          <h1 class="text-2xl font-bold tracking-tight">{{ project()!.projectName }}</h1>
+          <p class="text-sm text-muted-foreground">Edit project details and integration URLs.</p>
+        }
+      </header>
+
+      @if (isLoading()) {
+        <!-- Skeleton: General card -->
+        <section hlmCard role="status" aria-label="Loading project">
+          <div hlmCardHeader>
+            <hlm-skeleton class="h-5 w-20" />
+            <hlm-skeleton class="h-4 w-48" />
+          </div>
+          <div hlmCardContent class="space-y-4">
+            <div class="space-y-2">
+              <hlm-skeleton class="h-4 w-24" />
+              <hlm-skeleton class="h-9 w-full max-w-md" />
+            </div>
+            <div class="space-y-2">
+              <hlm-skeleton class="h-4 w-24" />
+              <hlm-skeleton class="h-9 w-full max-w-md" />
+            </div>
+          </div>
+        </section>
+        <!-- Skeleton: Integrations card -->
+        <section hlmCard>
+          <div hlmCardHeader>
+            <hlm-skeleton class="h-5 w-28" />
+            <hlm-skeleton class="h-4 w-56" />
+          </div>
+          <div hlmCardContent class="space-y-4">
+            @for (_ of [0, 1, 2]; track $index) {
+              <div class="space-y-2">
+                <hlm-skeleton class="h-4 w-24" />
+                <hlm-skeleton class="h-9 w-full max-w-md" />
+              </div>
+            }
+          </div>
+        </section>
+      } @else if (!project()) {
+        <div hlmAlert variant="destructive">
+          <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+          <p hlmAlertDescription>Project not found.</p>
+        </div>
+      } @else {
+        @if (saveError()) {
+          <div hlmAlert variant="destructive">
+            <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+            <p hlmAlertDescription>{{ saveError() }}</p>
+          </div>
+        }
+
+        @if (saveSuccess()) {
+          <div hlmAlert>
+            <ng-icon hlm hlmAlertIcon name="lucideCheck" />
+            <p hlmAlertDescription>Project updated successfully.</p>
+          </div>
+        }
+
+        <!-- General -->
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>General</h2>
+            <p hlmCardDescription>Project name and description.</p>
+          </div>
+          <div hlmCardContent>
+            <div class="space-y-4">
+              <div class="space-y-2">
+                <label hlmLabel for="edit-name">Project name</label>
+                <input
+                  hlmInput
+                  id="edit-name"
+                  type="text"
+                  required
+                  [(ngModel)]="projectName"
+                  name="projectName"
+                  class="w-full max-w-md"
+                />
+              </div>
+              <div class="space-y-2">
+                <label hlmLabel for="edit-description">Description</label>
+                <input
+                  hlmInput
+                  id="edit-description"
+                  type="text"
+                  [(ngModel)]="projectDescription"
+                  name="projectDescription"
+                  class="w-full max-w-md"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Integrations -->
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Integrations</h2>
+            <p hlmCardDescription>External service URLs for this project.</p>
+          </div>
+          <div hlmCardContent>
+            <div class="space-y-4">
+              <div class="space-y-2">
+                <label hlmLabel for="edit-github">GitHub URL</label>
+                <input
+                  hlmInput
+                  id="edit-github"
+                  type="url"
+                  placeholder="https://github.com/org/repo"
+                  [(ngModel)]="githubLink"
+                  name="githubLink"
+                  class="w-full max-w-md"
+                />
+              </div>
+              <div class="space-y-2">
+                <label hlmLabel for="edit-jira">Jira URL</label>
+                <input
+                  hlmInput
+                  id="edit-jira"
+                  type="url"
+                  placeholder="https://org.atlassian.net/browse/PROJECT"
+                  [(ngModel)]="jiraLink"
+                  name="jiraLink"
+                  class="w-full max-w-md"
+                />
+              </div>
+              <div class="space-y-2">
+                <label hlmLabel for="edit-confluence">Confluence URL</label>
+                <input
+                  hlmInput
+                  id="edit-confluence"
+                  type="url"
+                  placeholder="https://org.atlassian.net/wiki/spaces/PROJECT"
+                  [(ngModel)]="confluenceLink"
+                  name="confluenceLink"
+                  class="w-full max-w-md"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Save -->
+        <div class="flex justify-end">
+          <button hlmBtn type="button" [disabled]="projectFacade.isSaving()" (click)="onSave()">
+            @if (projectFacade.isSaving()) {
+              <hlm-spinner class="text-sm" />
+              Saving...
+            } @else {
+              Save changes
+            }
+          </button>
+        </div>
+      }
+    </div>
+  `,
+})
+export class ProjectSettingsPage implements OnInit {
+  protected readonly projectFacade = inject(ProjectFacade);
+  private readonly orgFacade = inject(OrganizationFacade);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly backLink = computed(() => {
+    const slug = this.orgFacade.activeOrgSlug();
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    return `/${slug}/projects/${projectId}`;
+  });
+
+  protected readonly isLoading = signal(true);
+  protected readonly saveError = signal<string | null>(null);
+  protected readonly saveSuccess = signal(false);
+
+  protected readonly project = computed(() => {
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    return this.projectFacade.projects().find((p) => p.id === projectId) ?? null;
+  });
+
+  protected projectName = '';
+  protected projectDescription = '';
+  protected githubLink = '';
+  protected jiraLink = '';
+  protected confluenceLink = '';
+
+  async ngOnInit(): Promise<void> {
+    const error = await this.projectFacade.loadProjects();
+    this.isLoading.set(false);
+
+    if (error) {
+      console.error('[ProjectEditPage] loadProjects failed:', error);
+      return;
+    }
+
+    this.populateForm(this.project());
+  }
+
+  protected async onSave(): Promise<void> {
+    const proj = this.project();
+    if (!proj) return;
+
+    this.saveError.set(null);
+    this.saveSuccess.set(false);
+
+    const error = await this.projectFacade.updateProject(proj.id, {
+      projectName: this.projectName.trim(),
+      projectDescription: this.projectDescription.trim(),
+      githubLink: this.githubLink.trim() || null,
+      jiraLink: this.jiraLink.trim() || null,
+      confluenceLink: this.confluenceLink.trim() || null,
+    });
+
+    if (error) {
+      this.saveError.set(error.message);
+      return;
+    }
+
+    this.saveSuccess.set(true);
+    this.populateForm(this.project());
+  }
+
+  private populateForm(project: Project | null): void {
+    if (!project) return;
+    this.projectName = project.projectName;
+    this.projectDescription = project.projectDescription ?? '';
+    this.githubLink = project.githubLink ?? '';
+    this.jiraLink = project.jiraLink ?? '';
+    this.confluenceLink = project.confluenceLink ?? '';
+  }
+}

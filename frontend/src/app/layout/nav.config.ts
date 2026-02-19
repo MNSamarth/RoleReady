@@ -4,7 +4,14 @@ export interface NavItem {
   readonly icon: string;
 }
 
-export const NAV_ITEMS: readonly NavItem[] = [
-  { title: 'Dashboard', url: '/dashboard', icon: 'lucideLayoutDashboard' },
-  { title: 'Training', url: '/train', icon: 'lucidePlay' },
-];
+export function buildNavItems(orgSlug: string): readonly NavItem[] {
+  return [
+    { title: 'Dashboard', url: `/${orgSlug}/dashboard`, icon: 'lucideLayoutDashboard' },
+    { title: 'Training', url: `/${orgSlug}/training`, icon: 'lucidePlay' },
+    { title: 'Projects', url: `/${orgSlug}/projects`, icon: 'lucideFolder' },
+  ];
+}
+
+export function buildAdminNavItem(orgSlug: string): NavItem {
+  return { title: 'Settings', url: `/${orgSlug}/settings`, icon: 'lucideSettings' };
+}

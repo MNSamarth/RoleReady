@@ -1,14 +1,22 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideHome, lucideLayoutDashboard, lucidePlay } from '@ng-icons/lucide';
+import {
+  lucideFolder,
+  lucideHome,
+  lucideLayoutDashboard,
+  lucidePlay,
+  lucideSettings,
+} from '@ng-icons/lucide';
 import { HlmSidebarImports } from '@app/ui/sidebar';
 import type { NavItem } from './nav.config';
 
 @Component({
   selector: 'app-nav-main',
   imports: [HlmSidebarImports, NgIcon, RouterLink, RouterLinkActive],
-  providers: [provideIcons({ lucideHome, lucideLayoutDashboard, lucidePlay })],
+  providers: [
+    provideIcons({ lucideFolder, lucideHome, lucideLayoutDashboard, lucidePlay, lucideSettings }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <hlm-sidebar-group>

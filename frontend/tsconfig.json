@@ -48,6 +48,30 @@
       ],
       "@app/ui/avatar": [
         "./libs/ui/avatar/src/index.ts"
+      ],
+      "@app/ui/badge": [
+        "./libs/ui/badge/src/index.ts"
+      ],
+      "@app/ui/alert": [
+        "./libs/ui/alert/src/index.ts"
+      ],
+      "@app/ui/table": [
+        "./libs/ui/table/src/index.ts"
+      ],
+      "@app/ui/select": [
+        "./libs/ui/select/src/index.ts"
+      ],
+      "@app/ui/spinner": [
+        "./libs/ui/spinner/src/index.ts"
+      ],
+      "@app/ui/alert-dialog": [
+        "./libs/ui/alert-dialog/src/index.ts"
+      ],
+      "@app/ui/label": [
+        "./libs/ui/label/src/index.ts"
+      ],
+      "@app/ui/form-field": [
+        "./libs/ui/form-field/src/index.ts"
       ]
     }
   },

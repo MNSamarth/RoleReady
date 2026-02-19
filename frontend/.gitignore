@@ -43,6 +43,9 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
+# Supabase
+supabase/.temp/
+
 # AI agent files
 .claude/
 CLAUDE.md

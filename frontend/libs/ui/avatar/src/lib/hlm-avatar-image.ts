@@ -8,12 +8,13 @@ import { classes } from '@app/ui/utils';
 	hostDirectives: [BrnAvatarImage],
 	host: {
 		'data-slot': 'avatar-image',
+		'[style.display]': 'canShow() ? null : "none"',
 	},
 })
 export class HlmAvatarImage {
 	public readonly canShow = inject(BrnAvatarImage).canShow;
 
 	constructor() {
-		classes(() => 'aspect-square size-full rounded-full object-cover');
+		classes(() => 'absolute inset-0 aspect-square size-full rounded-full object-cover');
 	}
 }

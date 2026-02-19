@@ -21,6 +21,7 @@ import { HlmSidebarImports, HlmSidebarService } from '@app/ui/sidebar';
           align="end"
         >
           <hlm-avatar class="size-8 rounded-lg">
+            <img [src]="avatarUrl() ?? ''" [alt]="userName()" hlmAvatarImage />
             <span class="rounded-lg bg-primary text-primary-foreground text-xs" hlmAvatarFallback>
               {{ initials() }}
             </span>
@@ -39,6 +40,7 @@ import { HlmSidebarImports, HlmSidebarService } from '@app/ui/sidebar';
         <hlm-dropdown-menu-label>
           <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
             <hlm-avatar class="size-8 rounded-lg">
+              <img [src]="avatarUrl() ?? ''" [alt]="userName()" hlmAvatarImage />
               <span class="rounded-lg bg-primary text-primary-foreground text-xs" hlmAvatarFallback>
                 {{ initials() }}
               </span>
@@ -51,14 +53,16 @@ import { HlmSidebarImports, HlmSidebarService } from '@app/ui/sidebar';
         </hlm-dropdown-menu-label>
         <hlm-dropdown-menu-separator />
         <hlm-dropdown-menu-group>
-          <button hlmDropdownMenuItem>
+          <button hlmDropdownMenuItem (click)="accountClicked.emit()">
             <ng-icon name="lucideUser" />
             Account
           </button>
-          <button hlmDropdownMenuItem>
-            <ng-icon name="lucideSettings" />
-            Settings
-          </button>
+          @if (isAdmin()) {
+            <button hlmDropdownMenuItem (click)="settingsClicked.emit()">
+              <ng-icon name="lucideSettings" />
+              Settings
+            </button>
+          }
         </hlm-dropdown-menu-group>
         <hlm-dropdown-menu-separator />
         <button hlmDropdownMenuItem (click)="signOutClicked.emit()">
@@ -77,7 +81,11 @@ export class NavUser {
 
   readonly userName = input.required<string>();
   readonly userEmail = input.required<string>();
+  readonly avatarUrl = input<string | null>(null);
+  readonly isAdmin = input(false);
   readonly signOutClicked = output<void>();
+  readonly accountClicked = output<void>();
+  readonly settingsClicked = output<void>();
 
   protected readonly initials = computed(() => {
     const name = this.userName();
