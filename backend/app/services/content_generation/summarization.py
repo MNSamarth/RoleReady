@@ -1,7 +1,9 @@
 from typing import List, Dict, Any, Optional
 import requests
 from datetime import datetime
-from app.core.supabase import get_supabase_client
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from app.core.supabase import get_service_role_client
 
 # Ollama configuration
 OLLAMA_MODEL = "llama3:latest"  # You can change this to any model your friend has installed
@@ -17,7 +19,7 @@ def fetch_embeddings_from_db(project_id: str) -> List[Dict[str, Any]]:
     Returns:
         List of all embedding records for the project
     """
-    supabase = get_supabase_client()
+    supabase = get_service_role_client()
     
     query = supabase.schema("RoleReady").table("embedding").select("*").eq("project_id", project_id)
     
@@ -110,7 +112,7 @@ def save_summary_to_db(project_id: str, summary: str) -> bool:
     Returns:
         True if successful, False otherwise
     """
-    supabase = get_supabase_client()
+    supabase = get_service_role_client()
     
     try:
         # Check if summary already exists
@@ -140,28 +142,6 @@ def save_summary_to_db(project_id: str, summary: str) -> bool:
         import traceback
         traceback.print_exc()
         return False
-
-def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Retrieve existing summary from database.
-    
-    Args:
-        project_id: Project ID
-    
-    Returns:
-        Summary data if exists, None otherwise
-    """
-    supabase = get_supabase_client()
-    
-    try:
-        response = supabase.schema("RoleReady").table("project_summary").select("*").eq("project_id", project_id).execute()
-        
-        if response.data:
-            return response.data[0]
-        return None
-    except Exception as e:
-        print(f"Error fetching summary from database: {e}")
-        return None
 
 def summarize_embeddings(project_id: str) -> Dict[str, Any]:
     """
@@ -194,3 +174,23 @@ def summarize_embeddings(project_id: str) -> Dict[str, Any]:
         "project_id": project_id,
         "saved_to_db": save_success
     }
+
+
+# FastAPI Router
+router = APIRouter()
+
+class SummarizeRequest(BaseModel):
+    project_id: str
+
+@router.post("/generate")
+async def generate_summary(request: SummarizeRequest):
+    """
+    Generate a summary for all embeddings of a project and save to database.
+    """
+    try:
+        result = summarize_embeddings(request.project_id)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
