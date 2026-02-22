@@ -30,7 +30,7 @@ app.add_middleware(
 
 app.include_router(public_router)
 app.include_router(v1_router)
-app.include_router(summarization.router, prefix="/api/v1/summarization", tags=["summarization"])
+
 
 
 @app.exception_handler(ValidationError)
