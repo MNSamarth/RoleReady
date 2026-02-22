@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app.api.public import public_router
 from app.api.v1.router import v1_router
 from app.core.config import get_settings
+from app.services.content_generation import summarization
 from app.core.exceptions import (
     DomainError,
     ExternalServiceError,
@@ -29,6 +30,7 @@ app.add_middleware(
 
 app.include_router(public_router)
 app.include_router(v1_router)
+app.include_router(summarization.router, prefix="/api/v1/summarization", tags=["summarization"])
 
 
 @app.exception_handler(ValidationError)
