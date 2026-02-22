@@ -17,6 +17,13 @@ from app.services.job_tracker import create_job, update_job_status
 from app.services.pipeline_steps import run_document_ingestion, run_github_ingestion
 
 logger = logging.getLogger(__name__)
+from typing import Optional, List
+from app.services.data_ingestion.github_embeddings import process_github_repo
+from app.services.data_ingestion.document_embeddings import process_documents_for_project
+from app.services.data_ingestion.jira_embeddings import process_jira_project
+from app.services.data_ingestion.confluence_embeddings import process_confluence_space
+from app.core.supabase import get_supabase_client
+
 router = APIRouter()
 ALLOWED_GITHUB_HOSTS = {"github.com", "www.github.com"}
 
@@ -80,6 +87,14 @@ def _run_document_ingestion(project_id: str, document_ids: list[str], job_id: st
         runner=lambda: run_document_ingestion(project_id, document_ids),
     )
 
+
+class JiraIngestionRequest(BaseModel):
+    project_id: UUID
+    jira_url: HttpUrl
+
+class ConfluenceIngestionRequest(BaseModel):
+    project_id: UUID
+    confluence_url: HttpUrl
 
 @router.post("/github")
 async def ingest_github_repo(
