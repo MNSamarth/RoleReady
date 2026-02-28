@@ -42,6 +42,38 @@ export class ApiClient {
     }
   }
 
+  async put<T>(path: string, body: unknown): Promise<ServiceResult<T>> {
+    const headers = await this.buildHeaders();
+    if (!headers) {
+      return { data: null, errorMessage: 'Not authenticated' };
+    }
+
+    try {
+      const data = await firstValueFrom(
+        this.http.put<T>(`${environment.apiBaseUrl}${path}`, body, { headers }),
+      );
+      return { data, errorMessage: null };
+    } catch (error) {
+      return { data: null, errorMessage: extractErrorMessage(error) };
+    }
+  }
+
+  async delete<T>(path: string): Promise<ServiceResult<T>> {
+    const headers = await this.buildHeaders();
+    if (!headers) {
+      return { data: null, errorMessage: 'Not authenticated' };
+    }
+
+    try {
+      const data = await firstValueFrom(
+        this.http.delete<T>(`${environment.apiBaseUrl}${path}`, { headers }),
+      );
+      return { data, errorMessage: null };
+    } catch (error) {
+      return { data: null, errorMessage: extractErrorMessage(error) };
+    }
+  }
+
   private async buildHeaders(): Promise<HttpHeaders | null> {
     if (!this.clientState.client) return null;
 

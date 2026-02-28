@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  OnDestroy,
   OnInit,
   signal,
 } from '@angular/core';
@@ -73,7 +74,15 @@ import { InfographicFacade } from '../../services/infographic.facade';
         </div>
         @if (project(); as proj) {
           <div class="space-y-2">
-            <h1 class="text-2xl font-bold tracking-tight">{{ proj.projectName }}</h1>
+            <div class="flex items-center gap-3">
+              <h1 class="text-2xl font-bold tracking-tight">{{ proj.projectName }}</h1>
+              <span
+                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                [class]="statusClass(proj.status)"
+              >
+                {{ statusLabel(proj.status) }}
+              </span>
+            </div>
               @if (hasIntegrations()) {
               <div class="flex flex-wrap items-center gap-1.5">
                 @if (proj.githubLink) {
@@ -126,6 +135,36 @@ import { InfographicFacade } from '../../services/infographic.facade';
       </header>
 
       <hr />
+
+      <!-- Pipeline Progress Bar -->
+      @if (project(); as proj) {
+        @if (isPipelineRunning(proj.status)) {
+          <section hlmCard>
+            <div hlmCardContent class="py-4">
+              <div class="flex items-center gap-3">
+                <hlm-spinner class="text-sm" />
+                <div class="flex-1">
+                  <p class="text-sm font-medium">{{ pipelineMessage(proj.status) }}</p>
+                  <div class="mt-2 h-2 w-full rounded-full bg-muted">
+                    <div
+                      class="h-2 rounded-full bg-primary transition-all duration-500"
+                      [style.width]="pipelineProgress(proj.status) + '%'"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        }
+        @if (proj.status === 'failed') {
+          <div hlmAlert variant="destructive">
+            <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+            <p hlmAlertDescription>
+              The pipeline failed for this project. Please check the backend logs or try again.
+            </p>
+          </div>
+        }
+      }
 
       @if (isLoading()) {
         <!-- Skeleton: header -->
@@ -314,11 +353,13 @@ import { InfographicFacade } from '../../services/infographic.facade';
     </div>
   `,
 })
-export class ProjectDetailPage implements OnInit {
+export class ProjectDetailPage implements OnInit, OnDestroy {
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   protected readonly infographicFacade = inject(InfographicFacade);
   private readonly route = inject(ActivatedRoute);
+
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly isLoading = signal(true);
   protected readonly isAdmin = computed(() => this.orgFacade.isAdmin());
@@ -347,11 +388,99 @@ export class ProjectDetailPage implements OnInit {
 
     const proj = this.project();
     if (proj) {
-      const loadError = await this.infographicFacade.loadInfographic(proj.id);
-      if (loadError) {
-        this.infographicError.set(loadError.message);
+      // Load infographic if the project has completed the pipeline
+      if (proj.status === 'completed') {
+        const loadError = await this.infographicFacade.loadInfographic(proj.id);
+        if (loadError) {
+          this.infographicError.set(loadError.message);
+        }
+      }
+
+      // Start polling if the pipeline is still running
+      if (this.isPipelineRunning(proj.status)) {
+        this.startPolling(proj.id);
       }
     }
+  }
+
+  ngOnDestroy(): void {
+    this.stopPolling();
+  }
+
+  // ── Polling ──────────────────────────────────────────────────────────
+
+  private startPolling(projectId: string): void {
+    this.pollTimer = setInterval(async () => {
+      await this.projectFacade.refreshProject(projectId);
+      const proj = this.project();
+      if (proj && !this.isPipelineRunning(proj.status)) {
+        this.stopPolling();
+        // Load generated content once pipeline finishes
+        if (proj.status === 'completed') {
+          const loadError = await this.infographicFacade.loadInfographic(proj.id);
+          if (loadError) {
+            this.infographicError.set(loadError.message);
+          }
+        }
+      }
+    }, 5000);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  // ── Status helpers ───────────────────────────────────────────────────
+
+  protected isPipelineRunning(status: string): boolean {
+    return ['created', 'ingesting', 'ingestion_completed', 'generating_assets'].includes(status);
+  }
+
+  protected pipelineMessage(status: string): string {
+    const msgs: Record<string, string> = {
+      created: 'Pipeline is starting\u2026',
+      ingesting: 'Ingesting project data\u2026',
+      ingestion_completed: 'Data ingestion complete. Starting AI generation\u2026',
+      generating_assets: 'Generating AI content (infographic, mindmap, audio)\u2026',
+    };
+    return msgs[status] ?? 'Processing\u2026';
+  }
+
+  protected pipelineProgress(status: string): number {
+    const pct: Record<string, number> = {
+      created: 10,
+      ingesting: 35,
+      ingestion_completed: 55,
+      generating_assets: 80,
+    };
+    return pct[status] ?? 0;
+  }
+
+  protected statusLabel(status: string): string {
+    const labels: Record<string, string> = {
+      created: 'Created',
+      ingesting: 'Ingesting\u2026',
+      ingestion_completed: 'Ingested',
+      generating_assets: 'Generating\u2026',
+      completed: 'Completed',
+      failed: 'Failed',
+    };
+    return labels[status] ?? status;
+  }
+
+  protected statusClass(status: string): string {
+    const classes: Record<string, string> = {
+      created: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+      ingesting: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
+      ingestion_completed: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300',
+      generating_assets: 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',
+      completed: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+      failed: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
+    };
+    return classes[status] ?? 'bg-gray-100 text-gray-700';
   }
 
   protected formatDate(iso: string): string {

@@ -1,7 +1,19 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Dict, Any, Optional
 from uuid import UUID
 from pydantic import BaseModel, Field
+
+# ---------------------------------------------------------------------------
+# Project status enum values
+# ---------------------------------------------------------------------------
+PROJECT_STATUSES = (
+    "created",
+    "ingesting",
+    "ingestion_completed",
+    "generating_assets",
+    "completed",
+    "failed",
+)
 
 
 class ProjectCreate(BaseModel):
@@ -33,6 +45,7 @@ class ProjectResponse(BaseModel):
     github_link: Optional[str] = Field(None, description="GitHub repository link")
     jira_link: Optional[str] = Field(None, description="Jira project link")
     confluence_link: Optional[str] = Field(None, description="Confluence space link")
+    status: str = Field("created", description="Current project pipeline status")
     created_at: datetime = Field(..., description="Project creation timestamp")
     updated_at: datetime = Field(..., description="Project last update timestamp")
 

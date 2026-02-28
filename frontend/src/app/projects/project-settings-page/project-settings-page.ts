@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowLeft,
@@ -16,6 +16,7 @@ import {
   lucideCircleAlert,
   lucideRefreshCw,
   lucideSparkles,
+  lucideTrash2,
 } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@app/ui/alert';
 import { HlmBadgeImports } from '@app/ui/badge';
@@ -48,7 +49,7 @@ import type { Project } from '../../domain/project.types';
     HlmSpinnerImports,
   ],
   providers: [
-    provideIcons({ lucideArrowLeft, lucideArrowRight, lucideCheck, lucideCircleAlert, lucideRefreshCw, lucideSparkles }),
+    provideIcons({ lucideArrowLeft, lucideArrowRight, lucideCheck, lucideCircleAlert, lucideRefreshCw, lucideSparkles, lucideTrash2 }),
     IngestionFacade,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -313,6 +314,30 @@ import type { Project } from '../../domain/project.types';
             </a>
           </div>
         </section>
+
+        <!-- Danger Zone -->
+        <section hlmCard class="border-destructive/30">
+          <div hlmCardHeader>
+            <h2 hlmCardTitle class="text-destructive">Danger Zone</h2>
+            <p hlmCardDescription>Irreversible actions for this project.</p>
+          </div>
+          <div hlmCardContent>
+            <button
+              hlmBtn
+              variant="destructive"
+              [disabled]="projectFacade.isDeleting()"
+              (click)="onDelete()"
+            >
+              @if (projectFacade.isDeleting()) {
+                <hlm-spinner class="text-sm" />
+                Deleting...
+              } @else {
+                <ng-icon name="lucideTrash2" />
+                Delete project
+              }
+            </button>
+          </div>
+        </section>
       }
     </div>
   `,
@@ -322,6 +347,7 @@ export class ProjectSettingsPage implements OnInit {
   protected readonly ingestionFacade = inject(IngestionFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly backLink = computed(() => {
     const slug = this.orgFacade.activeOrgSlug();
@@ -419,6 +445,21 @@ export class ProjectSettingsPage implements OnInit {
     if (error) {
       this.saveError.set(error.message);
     }
+  }
+
+  protected async onDelete(): Promise<void> {
+    const proj = this.project();
+    if (!proj) return;
+    if (!confirm(`Are you sure you want to delete "${proj.projectName}"? This cannot be undone.`)) return;
+
+    const error = await this.projectFacade.deleteProject(proj.id);
+    if (error) {
+      this.saveError.set(error.message);
+      return;
+    }
+
+    const slug = this.orgFacade.activeOrgSlug();
+    await this.router.navigate([`/${slug}/projects`]);
   }
 
   private populateForm(project: Project | null): void {

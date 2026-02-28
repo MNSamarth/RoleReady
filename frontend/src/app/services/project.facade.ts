@@ -12,6 +12,7 @@ export class ProjectFacade {
   readonly projects = signal<Project[]>([]);
   readonly isLoading = signal(false);
   readonly isSaving = signal(false);
+  readonly isDeleting = signal(false);
 
   async loadProjects(): Promise<ProjectError | null> {
     const orgId = this.orgFacade.activeOrgId();
@@ -61,6 +62,41 @@ export class ProjectFacade {
       this.projects.update((list) => list.map((p) => (p.id === projectId ? data : p)));
     }
 
+    return null;
+  }
+
+  async deleteProject(projectId: string): Promise<ProjectError | null> {
+    this.isDeleting.set(true);
+    const { errorMessage } = await this.projectService.deleteProject(projectId);
+    this.isDeleting.set(false);
+
+    if (errorMessage) {
+      return infraError(errorMessage);
+    }
+    this.projects.update((list) => list.filter((p) => p.id !== projectId));
+    return null;
+  }
+
+  /**
+   * Re-fetch a single project and merge the updated data into the local list.
+   * Useful for polling the pipeline status.
+   */
+  async refreshProject(projectId: string): Promise<ProjectError | null> {
+    const { data, errorMessage } = await this.projectService.getProject(projectId);
+    if (errorMessage) {
+      return infraError(errorMessage);
+    }
+    if (data) {
+      this.projects.update((list) => {
+        const idx = list.findIndex((p) => p.id === projectId);
+        if (idx >= 0) {
+          const copy = [...list];
+          copy[idx] = data;
+          return copy;
+        }
+        return [data, ...list];
+      });
+    }
     return null;
   }
 }
