@@ -1,16 +1,26 @@
-import { Injectable } from '@angular/core';
-import { getSupabaseClientState } from '../lib/supabase.client';
-import type { Project, CreateProjectPayload, UpdateProjectPayload } from '../domain/project.types';
+import { inject, Injectable } from '@angular/core';
+import { ApiClient } from './api.client';
+import type {
+  Project,
+  ProjectStatus,
+  CreateProjectPayload,
+  UpdateProjectPayload,
+} from '../domain/project.types';
 import type { ServiceResult } from '../domain/service-result';
+
+// ---------------------------------------------------------------------------
+// Row shape returned by the backend API (snake_case)
+// ---------------------------------------------------------------------------
 
 interface ProjectRow {
   id: string;
-  project_name: string;
-  project_description: string | null;
+  title: string;
+  description: string;
+  organization_id: string | null;
   github_link: string | null;
   jira_link: string | null;
   confluence_link: string | null;
-  organization_id: string;
+  status: string;
   created_at: string;
   updated_at: string;
 }
@@ -18,96 +28,93 @@ interface ProjectRow {
 function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
-    projectName: row.project_name,
-    projectDescription: row.project_description,
+    projectName: row.title,
+    projectDescription: row.description,
     githubLink: row.github_link,
     jiraLink: row.jira_link,
     confluenceLink: row.confluence_link,
-    organizationId: row.organization_id,
+    organizationId: row.organization_id ?? '',
+    status: (row.status ?? 'created') as ProjectStatus,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+// ---------------------------------------------------------------------------
+// Service – all calls go through the backend REST API
+// ---------------------------------------------------------------------------
+
 @Injectable({ providedIn: 'root' })
 export class ProjectService {
-  private readonly clientState = getSupabaseClientState();
+  private readonly api = inject(ApiClient);
 
+  // ── GET /projects?organization_id=… ────────────────────────────────
   async getProjectsByOrganization(orgId: string): Promise<ServiceResult<Project[]>> {
-    if (!this.clientState.client) {
-      return { data: null, errorMessage: this.clientState.error };
+    const result = await this.api.get<ProjectRow[]>(
+      `/api/v1/projects/?organization_id=${encodeURIComponent(orgId)}`,
+    );
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
     }
-
-    const { data, error } = await this.clientState.client
-      .schema('RoleReady')
-      .from('project')
-      .select(
-        'id, project_name, project_description, github_link, jira_link, confluence_link, organization_id, created_at, updated_at',
-      )
-      .eq('organization_id', orgId)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      return { data: null, errorMessage: error.message };
-    }
-
-    const projects = (data as ProjectRow[]).map(toProject);
-    return { data: projects, errorMessage: null };
+    return {
+      data: (result.data ?? []).map(toProject),
+      errorMessage: null,
+    };
   }
 
+  // ── GET /projects/{id} ─────────────────────────────────────────────
+  async getProject(projectId: string): Promise<ServiceResult<Project>> {
+    const result = await this.api.get<ProjectRow>(`/api/v1/projects/${projectId}`);
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
+    }
+    return { data: toProject(result.data!), errorMessage: null };
+  }
+
+  // ── POST /projects/ ────────────────────────────────────────────────
   async createProject(payload: CreateProjectPayload): Promise<ServiceResult<Project>> {
-    if (!this.clientState.client) {
-      return { data: null, errorMessage: this.clientState.error };
+    const body = {
+      title: payload.projectName,
+      description: payload.projectDescription,
+      organization_id: payload.organizationId,
+      github_link: payload.githubLink ?? null,
+      jira_link: payload.jiraLink ?? null,
+      confluence_link: payload.confluenceLink ?? null,
+    };
+    const result = await this.api.post<ProjectRow>('/api/v1/projects/', body);
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
     }
-
-    const { data, error } = await this.clientState.client
-      .schema('RoleReady')
-      .from('project')
-      .insert({
-        project_name: payload.projectName,
-        project_description: payload.projectDescription,
-        organization_id: payload.organizationId,
-      })
-      .select(
-        'id, project_name, project_description, github_link, jira_link, confluence_link, organization_id, created_at, updated_at',
-      )
-      .single();
-
-    if (error) {
-      return { data: null, errorMessage: error.message };
-    }
-
-    return { data: toProject(data as ProjectRow), errorMessage: null };
+    return { data: toProject(result.data!), errorMessage: null };
   }
 
+  // ── PUT /projects/{id} ─────────────────────────────────────────────
   async updateProject(
     projectId: string,
     payload: UpdateProjectPayload,
   ): Promise<ServiceResult<Project>> {
-    if (!this.clientState.client) {
-      return { data: null, errorMessage: this.clientState.error };
+    const body = {
+      title: payload.projectName,
+      description: payload.projectDescription,
+      github_link: payload.githubLink,
+      jira_link: payload.jiraLink,
+      confluence_link: payload.confluenceLink,
+    };
+    const result = await this.api.put<ProjectRow>(`/api/v1/projects/${projectId}`, body);
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
     }
+    return { data: toProject(result.data!), errorMessage: null };
+  }
 
-    const { data, error } = await this.clientState.client
-      .schema('RoleReady')
-      .from('project')
-      .update({
-        project_name: payload.projectName,
-        project_description: payload.projectDescription,
-        github_link: payload.githubLink,
-        jira_link: payload.jiraLink,
-        confluence_link: payload.confluenceLink,
-      })
-      .eq('id', projectId)
-      .select(
-        'id, project_name, project_description, github_link, jira_link, confluence_link, organization_id, created_at, updated_at',
-      )
-      .single();
-
-    if (error) {
-      return { data: null, errorMessage: error.message };
+  // ── DELETE /projects/{id} ──────────────────────────────────────────
+  async deleteProject(projectId: string): Promise<ServiceResult<void>> {
+    const result = await this.api.delete<{ message: string }>(
+      `/api/v1/projects/${projectId}`,
+    );
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
     }
-
-    return { data: toProject(data as ProjectRow), errorMessage: null };
+    return { data: undefined, errorMessage: null };
   }
 }

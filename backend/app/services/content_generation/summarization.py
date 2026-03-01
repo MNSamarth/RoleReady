@@ -143,6 +143,29 @@ def save_summary_to_db(project_id: str, summary: str) -> bool:
         traceback.print_exc()
         return False
 
+def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
+    """
+    Retrieve an existing summary from the database for a given project.
+
+    Returns:
+        Summary dict if found, None otherwise
+    """
+    supabase = get_service_role_client()
+    try:
+        resp = (
+            supabase.schema("RoleReady")
+            .table("project_summary")
+            .select("*")
+            .eq("project_id", project_id)
+            .limit(1)
+            .execute()
+        )
+        return resp.data[0] if resp.data else None
+    except Exception as e:
+        print(f"Error retrieving summary: {e}")
+        return None
+
+
 def summarize_embeddings(project_id: str) -> Dict[str, Any]:
     """
     Generate overall project summary for ALL embeddings of a specific project and save to database.
