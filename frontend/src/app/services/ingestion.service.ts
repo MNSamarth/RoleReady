@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiClient } from './api.client';
-import type { Job, JobType, StartIngestionResponse } from '../domain/ingestion.types';
+import { isJobStatus, type Job, type JobType, type StartIngestionResponse } from '../domain/ingestion.types';
 import type { ServiceResult } from '../domain/service-result';
 
 interface JobRow {
@@ -20,13 +20,14 @@ interface GithubIngestionRow {
   job_id: string;
 }
 
-function toJob(row: JobRow): Job {
+function toJob(row: JobRow): Job | null {
+  if (!isJobStatus(row.status)) return null;
   return {
     id: row.id,
     projectId: row.project_id,
     userId: row.user_id,
     jobType: row.job_type,
-    status: row.status as Job['status'],
+    status: row.status,
     errorMessage: row.error_message,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -72,6 +73,7 @@ export class IngestionService {
       return { data: null, errorMessage: result.errorMessage };
     }
 
-    return { data: (result.data ?? []).map(toJob), errorMessage: null };
+    const jobs = (result.data ?? []).map(toJob).filter((j): j is Job => j !== null);
+    return { data: jobs, errorMessage: null };
   }
 }

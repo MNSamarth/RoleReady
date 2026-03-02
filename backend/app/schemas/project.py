@@ -1,20 +1,7 @@
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import Optional
 from uuid import UUID
 from pydantic import BaseModel, Field
-
-# ---------------------------------------------------------------------------
-# Project status enum values
-# ---------------------------------------------------------------------------
-PROJECT_STATUSES = (
-    "created",
-    "ingesting",
-    "ingestion_completed",
-    "generating_assets",
-    "completed",
-    "failed",
-)
-
 
 class ProjectCreate(BaseModel):
     """Schema for creating a new project"""

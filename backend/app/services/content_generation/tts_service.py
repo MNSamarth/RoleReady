@@ -15,6 +15,7 @@ from typing import Dict, Optional
 from app.core.gemini import generate_content_or_raise
 from app.core.supabase import get_service_role_client
 from app.core.tts import synthesize_speech
+from app.services.content_generation.asset_persistence import upsert_project_asset
 from app.services.content_generation.summarization import get_summary_from_db
 from app.services.project_status_service import promote_failed_project_if_assets_ready
 
@@ -101,24 +102,8 @@ def upsert_audio(
     fmt: str = "mp3",
     script: Optional[str] = None,
 ) -> Dict:
-    """Delete any existing audio record for the project, then insert a new one."""
-    client = get_service_role_client()
-
-    # Delete existing
-    existing = (
-        client.schema("RoleReady")
-        .table("project_audio")
-        .select("id")
-        .eq("project_id", project_id)
-        .execute()
-    )
-    if existing.data:
-        client.schema("RoleReady").table("project_audio").delete().eq(
-            "project_id", project_id
-        ).execute()
-
-    # Insert new
-    new_record = {
+    """Upsert one audio row per project."""
+    saved = upsert_project_asset("project_audio", {
         "project_id": project_id,
         "audio_url": audio_url,
         "voice": voice,
@@ -126,16 +111,7 @@ def upsert_audio(
         "format": fmt,
         "is_processed": True,
         "script": script,
-    }
-    insert_response = (
-        client.schema("RoleReady")
-        .table("project_audio")
-        .insert(new_record)
-        .execute()
-    )
-    if not insert_response.data:
-        raise RuntimeError("Failed to save audio record to database.")
-    saved = insert_response.data[0]
+    })
     promote_failed_project_if_assets_ready(project_id)
 
     return saved

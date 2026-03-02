@@ -1,0 +1,87 @@
+"""Reusable pipeline step implementations shared by endpoints, worker, and pipeline orchestration."""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from app.services.content_generation.generate_infographics import generate_infographic
+from app.services.content_generation.infographic_service import upsert_infographic
+from app.services.content_generation.mindmap import generate_mindmap
+from app.services.content_generation.mindmap_service import upsert_mindmap
+from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
+from app.services.data_ingestion.document_embeddings import process_documents_for_project
+from app.services.data_ingestion.github_embeddings import process_github_repo
+
+
+def run_github_ingestion(project_id: str, repo_url: str) -> None:
+    if not repo_url:
+        raise ValueError("repo_url is required for github_ingestion")
+    process_github_repo(project_id, repo_url)
+
+
+def run_document_ingestion(project_id: str, document_ids: Optional[list[str]] = None) -> int:
+    if document_ids is None:
+        return process_documents_for_project(project_id=project_id)
+    return process_documents_for_project(project_id, document_ids)
+
+
+def run_infographic_generation(project_id: str) -> dict[str, Any]:
+    result = generate_infographic(project_id)
+
+    if result is None:
+        raise ValueError("No synced data found for this project. Sync GitHub or upload documents first.")
+    if result.get("error") == "ai_generation_failed" or not result.get("text"):
+        raise RuntimeError("AI text generation failed (Gemini API error). Please try again later.")
+
+    return upsert_infographic(
+        project_id=project_id,
+        image_url=result.get("image_url"),
+        infographic_text=result.get("text"),
+    )
+
+
+def run_mindmap_generation(
+    project_id: str,
+    *,
+    query: str = "project overview",
+    max_docs: int = 6,
+    require_context: bool = True,
+) -> dict[str, Any]:
+    result = generate_mindmap(
+        query=query,
+        project_id=project_id,
+        max_docs=max_docs,
+        require_context=require_context,
+    )
+
+    return upsert_mindmap(
+        project_id=project_id,
+        mermaid=str(result.get("mermaid", "")),
+        retrieved_count=int(result.get("retrievedCount", 0)),
+        warning=result.get("warning"),
+        sources=result.get("sources") or [],
+    )
+
+
+def run_tts_generation(
+    project_id: str,
+    *,
+    voice: str = "alloy",
+    model: str = "tts-1",
+    fmt: str = "mp3",
+) -> dict[str, Any]:
+    result = generate_and_upload_audio(
+        project_id=project_id,
+        voice=voice,
+        model=model,
+        fmt=fmt,
+    )
+
+    return upsert_audio(
+        project_id=project_id,
+        audio_url=result.get("audio_url"),
+        voice=voice,
+        model=model,
+        fmt=fmt,
+        script=result.get("script"),
+    )

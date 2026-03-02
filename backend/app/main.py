@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from app.api.public import public_router
 from app.api.v1.router import v1_router
 from app.core.config import get_settings
-from app.services.content_generation import summarization
 from app.core.exceptions import (
     DomainError,
     ExternalServiceError,

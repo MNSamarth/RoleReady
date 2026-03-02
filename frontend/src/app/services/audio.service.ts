@@ -16,6 +16,15 @@ interface AudioRow {
   updated_at: string;
 }
 
+interface JobAcceptedRow {
+  job_id: string;
+  status: string;
+}
+
+function isJobAccepted(row: unknown): row is JobAcceptedRow {
+  return typeof row === 'object' && row !== null && 'job_id' in row && 'status' in row && !('audio_url' in row);
+}
+
 function toAudio(row: AudioRow): Audio {
   return {
     id: row.id,
@@ -29,6 +38,11 @@ function toAudio(row: AudioRow): Audio {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+export interface GenerateAudioResult {
+  readonly audio: Audio | null;
+  readonly jobId: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -45,8 +59,8 @@ export class AudioService {
     return { data: toAudio(result.data!), errorMessage: null };
   }
 
-  async generateAudio(projectId: string): Promise<ServiceResult<Audio>> {
-    const result = await this.api.post<AudioRow>('/api/v1/tts/generate', {
+  async generateAudio(projectId: string): Promise<ServiceResult<GenerateAudioResult>> {
+    const result = await this.api.post<AudioRow | JobAcceptedRow>('/api/v1/tts/generate', {
       project_id: projectId,
     });
 
@@ -54,6 +68,14 @@ export class AudioService {
       return { data: null, errorMessage: result.errorMessage };
     }
 
-    return { data: toAudio(result.data!), errorMessage: null };
+    const raw = result.data!;
+    if (isJobAccepted(raw)) {
+      return { data: { audio: null, jobId: raw.job_id }, errorMessage: null };
+    }
+
+    return {
+      data: { audio: toAudio(raw as AudioRow), jobId: null },
+      errorMessage: null,
+    };
   }
 }

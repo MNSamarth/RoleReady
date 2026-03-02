@@ -1,19 +1,20 @@
 import { inject, Injectable, signal } from '@angular/core';
-import mermaid from 'mermaid';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { MindmapService } from './mindmap.service';
+import { GenerationJobFacadeBase } from './generation-job.facade-base';
 import type { Mindmap } from '../domain/mindmap.types';
 import { infraError, type MindmapError } from '../domain/mindmap.errors';
+import { MermaidRendererService } from './mermaid-renderer.service';
 
 @Injectable()
-export class MindmapFacade {
+export class MindmapFacade extends GenerationJobFacadeBase {
   private readonly mindmapService = inject(MindmapService);
-
-  private mermaidInitialized = false;
+  private readonly mermaidRenderer = inject(MermaidRendererService);
+  private readonly sanitizer = inject(DomSanitizer);
 
   readonly mindmap = signal<Mindmap | null>(null);
-  readonly svg = signal<string | null>(null);
+  readonly svg = signal<SafeHtml | null>(null);
   readonly isLoading = signal(false);
-  readonly isGenerating = signal(false);
 
   async loadMindmap(projectId: string): Promise<MindmapError | null> {
     this.isLoading.set(true);
@@ -40,43 +41,64 @@ export class MindmapFacade {
     if (renderError) {
       return renderError;
     }
+
     return null;
   }
 
   async generateMindmap(projectId: string, query: string): Promise<MindmapError | null> {
-    this.isGenerating.set(true);
+    this.generationStatus.set('pending');
+    this.generationError.set(null);
     const { data, errorMessage } = await this.mindmapService.generateMindmap(projectId, query);
-    this.isGenerating.set(false);
 
     if (errorMessage) {
+      this.generationStatus.set('failed');
+      this.generationError.set(errorMessage);
       return infraError(errorMessage);
     }
-    if (!data) {
-      return infraError('Mindmap generation returned no data');
+
+    if (data?.mindmap) {
+      this.mindmap.set(data.mindmap);
+      const renderError = await this.renderMermaid(projectId, data.mindmap.mermaid);
+      this.generationStatus.set('idle');
+      if (renderError) {
+        return renderError;
+      }
+      return null;
     }
 
-    this.mindmap.set(data);
-    const renderError = await this.renderMermaid(projectId, data.mermaid);
-    if (renderError) {
-      return renderError;
+    if (data?.jobId) {
+      this.subscribeToGenerationJob(
+        projectId,
+        'mindmap_generation',
+        async (activeProjectId) => this.loadMindmap(activeProjectId),
+        'Mindmap generation failed.',
+      );
+      return null;
     }
+
+    this.generationStatus.set('idle');
     return null;
+  }
+
+  async checkForActiveJob(projectId: string, retries = 3): Promise<void> {
+    await this.checkForActiveGenerationJob(
+      projectId,
+      'mindmap_generation',
+      async (activeProjectId) => this.loadMindmap(activeProjectId),
+      'Mindmap generation failed.',
+      retries,
+    );
+  }
+
+  dismissError(): void {
+    this.generationStatus.set('idle');
+    this.generationError.set(null);
   }
 
   private async renderMermaid(projectId: string, code: string): Promise<MindmapError | null> {
     try {
-      if (!this.mermaidInitialized) {
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: 'default',
-        });
-        this.mermaidInitialized = true;
-      }
-
-      const id = `mindmap-${projectId}-${Date.now()}`;
-      const { svg } = await mermaid.render(id, code);
-      this.svg.set(svg);
+      const svg = await this.mermaidRenderer.render(code, `mindmap-${projectId}`);
+      this.svg.set(this.sanitizer.bypassSecurityTrustHtml(svg));
       return null;
     } catch (error) {
       this.svg.set(null);

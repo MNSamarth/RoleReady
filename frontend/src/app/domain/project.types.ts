@@ -6,6 +6,14 @@ export type ProjectStatus =
   | 'completed'
   | 'failed';
 
+const PROJECT_STATUSES: ReadonlySet<string> = new Set<ProjectStatus>([
+  'created', 'ingesting', 'ingestion_completed', 'generating_assets', 'completed', 'failed',
+]);
+
+export function isProjectStatus(value: unknown): value is ProjectStatus {
+  return typeof value === 'string' && PROJECT_STATUSES.has(value);
+}
+
 export interface Project {
   readonly id: string;
   readonly projectName: string;

@@ -2,12 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   OnDestroy,
   OnInit,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { Marked } from 'marked';
 import {
@@ -18,6 +19,7 @@ import {
   lucideSettings,
   lucideX,
 } from '@ng-icons/lucide';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { HlmAlertImports } from '@app/ui/alert';
 import { HlmBadgeImports } from '@app/ui/badge';
 import { HlmButtonImports } from '@app/ui/button';
@@ -32,6 +34,9 @@ import { OrganizationFacade } from '../../services/organization.facade';
 import { InfographicFacade } from '../../services/infographic.facade';
 import { MindmapFacade } from '../../services/mindmap.facade';
 import { AudioFacade } from '../../services/audio.facade';
+import { JobRealtimeService } from '../../services/job-realtime.service';
+import { getSupabaseClientState } from '../../lib/supabase.client';
+import { isProjectStatus } from '../../domain/project.types';
 
 @Component({
   selector: 'app-project-detail-page',
@@ -57,6 +62,7 @@ import { AudioFacade } from '../../services/audio.facade';
       lucideSettings,
       lucideX,
     }),
+    JobRealtimeService,
     InfographicFacade,
     MindmapFacade,
     AudioFacade,
@@ -222,63 +228,90 @@ import { AudioFacade } from '../../services/audio.facade';
                   <hlm-skeleton class="h-3 w-full" />
                 </div>
               </div>
-            } @else if (infographicFacade.isGenerating()) {
-              <div class="flex items-center gap-2 text-sm text-muted-foreground py-4">
-                <hlm-spinner class="text-sm" />
-                Generating infographic... This may take a moment.
+            } @else if (infographicFacade.generationStatus() === 'failed') {
+              <div hlmAlert variant="destructive" class="flex items-start justify-between">
+                <div class="flex items-start gap-2">
+                  <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                  <p hlmAlertDescription>{{ infographicFacade.generationError() ?? 'Infographic generation failed.' }}</p>
+                </div>
+                <button hlmBtn variant="ghost" size="icon-sm" (click)="infographicFacade.dismissError()" aria-label="Dismiss error">
+                  <ng-icon name="lucideX" />
+                </button>
               </div>
             } @else if (infographicFacade.infographic(); as info) {
-              <div class="flex flex-wrap gap-4">
-                @if (info.imageUrl) {
-                  <hlm-dialog>
-                    <button
-                      hlmDialogTrigger
-                      hlmItem
-                      variant="outline"
-                      class="w-56 shrink-0 cursor-pointer hover:bg-accent/50"
-                    >
-                      <div hlmItemHeader>
-                        <img
-                          [src]="info.imageUrl"
-                          alt="Project infographic"
-                          class="aspect-square w-full rounded-sm object-cover"
-                        />
-                      </div>
-                      <div hlmItemContent>
-                        <div hlmItemTitle>{{ formatDate(info.createdAt) }}</div>
-                        <p hlmItemDescription>TODO: description</p>
-                      </div>
-                    </button>
-                    <ng-template hlmDialogPortal>
-                      <div hlmDialogContent class="sm:max-w-2xl p-2">
-                        <button
-                          hlmBtn
-                          variant="ghost"
-                          size="icon-sm"
-                          class="absolute end-2 top-2 z-10"
-                          hlmDialogClose
-                        >
-                          <span class="sr-only">Close</span>
-                          <ng-icon name="lucideX" />
-                        </button>
-                        <img
-                          [src]="info.imageUrl"
-                          alt="Project infographic"
-                          class="w-full rounded-md"
-                        />
-                      </div>
-                    </ng-template>
-                  </hlm-dialog>
+              @if (infographicFacade.isGenerating()) {
+                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                  <hlm-spinner class="text-xs" />
+                  <span class="text-xs text-muted-foreground">Regenerating infographic...</span>
+                </div>
+              }
+              <div [class.opacity-50]="infographicFacade.isGenerating()" [class.pointer-events-none]="infographicFacade.isGenerating()" class="transition-opacity">
+                <div class="flex flex-wrap gap-4">
+                  @if (info.imageUrl) {
+                    <hlm-dialog>
+                      <button
+                        hlmDialogTrigger
+                        hlmItem
+                        variant="outline"
+                        class="w-56 shrink-0 cursor-pointer hover:bg-accent/50"
+                      >
+                        <div hlmItemHeader>
+                          <img
+                            [src]="info.imageUrl"
+                            alt="Project infographic"
+                            class="aspect-square w-full rounded-sm object-cover"
+                          />
+                        </div>
+                        <div hlmItemContent>
+                          <div hlmItemTitle>{{ formatDate(info.createdAt) }}</div>
+                          <p hlmItemDescription>TODO: description</p>
+                        </div>
+                      </button>
+                      <ng-template hlmDialogPortal>
+                        <div hlmDialogContent class="sm:max-w-2xl p-2">
+                          <button
+                            hlmBtn
+                            variant="ghost"
+                            size="icon-sm"
+                            class="absolute end-2 top-2 z-10"
+                            hlmDialogClose
+                          >
+                            <span class="sr-only">Close</span>
+                            <ng-icon name="lucideX" />
+                          </button>
+                          <img
+                            [src]="info.imageUrl"
+                            alt="Project infographic"
+                            class="w-full rounded-md"
+                          />
+                        </div>
+                      </ng-template>
+                    </hlm-dialog>
+                  }
+                </div>
+                @if (info.infographicText) {
+                  <details class="mt-4">
+                    <summary class="cursor-pointer text-sm font-medium">Text outline</summary>
+                    <div class="prose prose-sm max-w-none dark:prose-invert mt-2">
+                      <div [innerHTML]="infographicTextOutlineHtml()"></div>
+                    </div>
+                  </details>
                 }
               </div>
-              @if (info.infographicText) {
-                <details class="mt-4">
-                  <summary class="cursor-pointer text-sm font-medium">Text outline</summary>
-                  <div class="prose prose-sm max-w-none dark:prose-invert mt-2">
-                    <div [innerHTML]="infographicTextOutlineHtml()"></div>
-                  </div>
-                </details>
-              }
+            } @else if (infographicFacade.isGenerating()) {
+              <div class="flex items-center gap-3 py-6">
+                <hlm-spinner class="text-sm" />
+                <div>
+                  <p class="text-sm font-medium">
+                    @switch (infographicFacade.generationStatus()) {
+                      @case ('pending') { Queued — waiting to start... }
+                      @case ('running') { Generating infographic... }
+                      @default { Processing... }
+                    }
+                  </p>
+                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                </div>
+              </div>
             } @else {
               <div class="space-y-3 py-2">
                 <p class="text-sm text-muted-foreground">
@@ -312,16 +345,70 @@ import { AudioFacade } from '../../services/audio.facade';
                 <hlm-skeleton class="h-5 w-32" />
                 <hlm-skeleton class="h-64 w-full rounded-md" />
               </div>
-            } @else if (mindmapFacade.svg(); as svg) {
-              <div class="overflow-auto rounded-md border bg-background p-3">
-                <div class="min-w-[480px]" [innerHTML]="svg"></div>
+            } @else if (mindmapFacade.generationStatus() === 'failed') {
+              <div hlmAlert variant="destructive" class="flex items-start justify-between">
+                <div class="flex items-start gap-2">
+                  <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                  <p hlmAlertDescription>{{ mindmapFacade.generationError() ?? 'Mindmap generation failed.' }}</p>
+                </div>
+                <button hlmBtn variant="ghost" size="icon-sm" (click)="mindmapFacade.dismissError()" aria-label="Dismiss error">
+                  <ng-icon name="lucideX" />
+                </button>
               </div>
-              <p class="mt-2 text-xs text-muted-foreground">
-                Retrieved {{ mindmapFacade.mindmap()?.retrievedCount ?? 0 }} context chunks.
-              </p>
-              @if (mindmapFacade.mindmap()?.warning; as warning) {
-                <p class="text-xs text-muted-foreground">{{ warning }}</p>
+            } @else if (mindmapFacade.svg(); as svg) {
+              @if (mindmapFacade.isGenerating()) {
+                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                  <hlm-spinner class="text-xs" />
+                  <span class="text-xs text-muted-foreground">Regenerating mindmap...</span>
+                </div>
               }
+              <div [class.opacity-50]="mindmapFacade.isGenerating()" [class.pointer-events-none]="mindmapFacade.isGenerating()" class="transition-opacity">
+                <div
+                  class="relative h-[28rem] overflow-hidden rounded-md border bg-background touch-none"
+                  [class.cursor-grab]="!mindmapIsPanning()"
+                  [class.cursor-grabbing]="mindmapIsPanning()"
+                  (wheel)="onMindmapWheel($event)"
+                  (pointerdown)="onMindmapPointerDown($event)"
+                  (pointermove)="onMindmapPointerMove($event)"
+                  (pointerup)="onMindmapPointerUp($event)"
+                  (pointercancel)="onMindmapPointerUp($event)"
+                  (pointerleave)="onMindmapPointerUp($event)"
+                >
+                  <div class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm" (pointerdown)="$event.stopPropagation()">
+                    <button hlmBtn type="button" variant="outline" size="sm" (click)="zoomOutMindmap()" aria-label="Zoom out">
+                      -
+                    </button>
+                    <button hlmBtn type="button" variant="outline" size="sm" (click)="zoomInMindmap()" aria-label="Zoom in">
+                      +
+                    </button>
+                    <button hlmBtn type="button" variant="outline" size="sm" (click)="resetMindmapViewport()">
+                      Reset
+                    </button>
+                    <span class="text-xs text-muted-foreground">{{ mindmapZoomPercent() }}%</span>
+                  </div>
+                  <div class="origin-top-left p-3 select-none will-change-transform" [style.transform]="mindmapTransform()" [innerHTML]="svg"></div>
+                </div>
+                <p class="mt-2 text-xs text-muted-foreground">
+                  Retrieved {{ mindmapFacade.mindmap()?.retrievedCount ?? 0 }} context chunks.
+                </p>
+                @if (mindmapFacade.mindmap()?.warning; as warning) {
+                  <p class="text-xs text-muted-foreground">{{ warning }}</p>
+                }
+              </div>
+            } @else if (mindmapFacade.isGenerating()) {
+              <div class="flex items-center gap-3 py-6">
+                <hlm-spinner class="text-sm" />
+                <div>
+                  <p class="text-sm font-medium">
+                    @switch (mindmapFacade.generationStatus()) {
+                      @case ('pending') { Queued — waiting to start... }
+                      @case ('running') { Generating mindmap... }
+                      @default { Processing... }
+                    }
+                  </p>
+                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                </div>
+              </div>
             } @else {
               <div class="space-y-3 py-2">
                 <p class="text-sm text-muted-foreground">
@@ -354,26 +441,58 @@ import { AudioFacade } from '../../services/audio.facade';
               <div class="space-y-2" role="status" aria-label="Loading audio">
                 <hlm-skeleton class="h-12 w-full rounded-md" />
               </div>
+            } @else if (audioFacade.generationStatus() === 'failed') {
+              <div hlmAlert variant="destructive" class="flex items-start justify-between">
+                <div class="flex items-start gap-2">
+                  <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                  <p hlmAlertDescription>{{ audioFacade.generationError() ?? 'Audio generation failed.' }}</p>
+                </div>
+                <button hlmBtn variant="ghost" size="icon-sm" (click)="audioFacade.dismissError()" aria-label="Dismiss error">
+                  <ng-icon name="lucideX" />
+                </button>
+              </div>
             } @else if (audioFacade.audio(); as audio) {
-              @if (audio.audioUrl) {
-                <audio controls preload="metadata" class="w-full">
-                  <source [src]="audio.audioUrl" [type]="audioMimeType(audio.format)" />
-                  Your browser does not support the audio element.
-                </audio>
-                <p class="mt-2 text-xs text-muted-foreground">
-                  Voice: {{ audio.voice }} &middot; Model: {{ audio.model }} &middot; Format: {{ audio.format }}
-                </p>
-                @if (audio.script) {
-                  <details class="mt-4">
-                    <summary class="cursor-pointer text-sm font-medium">Narration script</summary>
-                    <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground">{{ audio.script }}</p>
-                  </details>
-                }
-              } @else {
-                <p class="text-sm text-muted-foreground py-2">
-                  Audio is being processed.
-                </p>
+              @if (audioFacade.isGenerating()) {
+                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                  <hlm-spinner class="text-xs" />
+                  <span class="text-xs text-muted-foreground">Regenerating audio...</span>
+                </div>
               }
+              <div [class.opacity-50]="audioFacade.isGenerating()" [class.pointer-events-none]="audioFacade.isGenerating()" class="transition-opacity">
+                @if (audio.audioUrl) {
+                  <audio controls preload="metadata" class="w-full">
+                    <source [src]="audio.audioUrl" [type]="audioMimeType(audio.format)" />
+                    Your browser does not support the audio element.
+                  </audio>
+                  <p class="mt-2 text-xs text-muted-foreground">
+                    Voice: {{ audio.voice }} &middot; Model: {{ audio.model }} &middot; Format: {{ audio.format }}
+                  </p>
+                  @if (audio.script) {
+                    <details class="mt-4">
+                      <summary class="cursor-pointer text-sm font-medium">Narration script</summary>
+                      <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground">{{ audio.script }}</p>
+                    </details>
+                  }
+                } @else {
+                  <p class="text-sm text-muted-foreground py-2">
+                    Audio is being processed.
+                  </p>
+                }
+              </div>
+            } @else if (audioFacade.isGenerating()) {
+              <div class="flex items-center gap-3 py-6">
+                <hlm-spinner class="text-sm" />
+                <div>
+                  <p class="text-sm font-medium">
+                    @switch (audioFacade.generationStatus()) {
+                      @case ('pending') { Queued — waiting to start... }
+                      @case ('running') { Generating audio... }
+                      @default { Processing... }
+                    }
+                  </p>
+                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                </div>
+              </div>
             } @else {
               <div class="space-y-3 py-2">
                 <p class="text-sm text-muted-foreground">
@@ -435,15 +554,23 @@ import { AudioFacade } from '../../services/audio.facade';
   `,
 })
 export class ProjectDetailPage implements OnInit, OnDestroy {
+  private static readonly MINDMAP_MIN_ZOOM = 0.35;
+  private static readonly MINDMAP_MAX_ZOOM = 3;
+  private static readonly MINDMAP_BUTTON_ZOOM_FACTOR = 1.2;
+
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   protected readonly infographicFacade = inject(InfographicFacade);
   protected readonly mindmapFacade = inject(MindmapFacade);
   protected readonly audioFacade = inject(AudioFacade);
+  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly markdown = new Marked({ gfm: true, breaks: true });
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private projectChannel: RealtimeChannel | null = null;
+  private activeMindmapPointerId: number | null = null;
+  private lastMindmapPointerX = 0;
+  private lastMindmapPointerY = 0;
 
   protected readonly isLoading = signal(true);
   protected readonly isAssetBootstrapLoading = signal(false);
@@ -452,6 +579,15 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly infographicError = signal<string | null>(null);
   protected readonly mindmapError = signal<string | null>(null);
   protected readonly audioError = signal<string | null>(null);
+  protected readonly mindmapScale = signal(1);
+  protected readonly mindmapOffsetX = signal(0);
+  protected readonly mindmapOffsetY = signal(0);
+  protected readonly mindmapIsPanning = signal(false);
+  protected readonly mindmapTransform = computed(
+    () =>
+      `translate(${this.mindmapOffsetX()}px, ${this.mindmapOffsetY()}px) scale(${this.mindmapScale()})`,
+  );
+  protected readonly mindmapZoomPercent = computed(() => Math.round(this.mindmapScale() * 100));
 
   protected readonly project = computed(() => {
     const projectId = this.route.snapshot.paramMap.get('projectId');
@@ -472,11 +608,32 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     return typeof parsed === 'string' ? parsed : '';
   });
 
+  constructor() {
+    effect(() => {
+      const svg = this.mindmapFacade.svg();
+      if (svg) {
+        this.resetMindmapViewport();
+      }
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     const projectId = this.route.snapshot.paramMap.get('projectId');
     if (!projectId) {
       this.isLoading.set(false);
       return;
+    }
+
+    // If navigated from the generate page, set the generating hint immediately
+    // so the regen UI shows even if the worker completes before checkForActiveJob runs.
+    const generating = this.route.snapshot.queryParamMap.get('generating');
+    if (generating === 'infographic') this.infographicFacade.generationStatus.set('pending');
+    if (generating === 'mindmap') this.mindmapFacade.generationStatus.set('pending');
+    if (generating === 'audio') this.audioFacade.generationStatus.set('pending');
+
+    // Clear the hint from the URL so a page refresh does not re-trigger pending state.
+    if (generating) {
+      this.router.navigate([], { queryParams: {}, replaceUrl: true });
     }
 
     // If cached project exists, render header immediately and keep asset skeletons
@@ -488,7 +645,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       }
       this.isLoading.set(false);
       if (this.isPipelineRunning(cached.status)) {
-        this.startPolling(cached.id);
+        this.subscribeToProjectChanges(cached.id);
       }
     }
 
@@ -507,21 +664,51 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.stopPolling();
+    this.unsubscribeProjectChannel();
   }
 
-  // ── Polling ──────────────────────────────────────────────────────────
+  // -- Realtime subscription for project status changes --
 
-  private startPolling(projectId: string): void {
-    this.stopPolling();
-    this.pollTimer = setInterval(async () => {
-      await this.projectFacade.refreshProject(projectId);
-      const proj = this.project();
-      if (proj && !this.isPipelineRunning(proj.status)) {
-        this.stopPolling();
-        await this.syncProjectUi(proj);
-      }
-    }, 5000);
+  private subscribeToProjectChanges(projectId: string): void {
+    this.unsubscribeProjectChannel();
+
+    const { client } = getSupabaseClientState();
+    if (!client) return;
+
+    this.projectChannel = client
+      .channel(`project-status:${projectId}`)
+      .on<Record<string, unknown>>(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'RoleReady',
+          table: 'project',
+          filter: `id=eq.${projectId}`,
+        },
+        async (payload) => {
+          const rawStatus = payload.new['status'];
+          if (!isProjectStatus(rawStatus)) return;
+
+          // Merge the updated status into the project facade's local list
+          await this.projectFacade.refreshProject(projectId);
+
+          if (!this.isPipelineRunning(rawStatus)) {
+            this.unsubscribeProjectChannel();
+            const proj = this.project();
+            if (proj) {
+              await this.syncProjectUi(proj);
+            }
+          }
+        },
+      )
+      .subscribe();
+  }
+
+  private unsubscribeProjectChannel(): void {
+    if (this.projectChannel) {
+      this.projectChannel.unsubscribe();
+      this.projectChannel = null;
+    }
   }
 
   private async syncProjectUi(project: { id: string; status: string }): Promise<void> {
@@ -539,7 +726,20 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
         if (infographicLoadError) this.infographicError.set(infographicLoadError.message);
         if (mindmapLoadError) this.mindmapError.set(mindmapLoadError.message);
         if (audioLoadError) this.audioError.set(audioLoadError.message);
+
+        // Content is loaded — stop showing skeletons so regen UI can appear.
+        this.isAssetBootstrapLoading.set(false);
+
+        // Check for active generation jobs (covers both first-gen and re-gen).
+        // If a generating hint was set via query param and the job already completed,
+        // checkForActiveJob will reload data to pick up the fresh result.
+        await Promise.all([
+          this.infographicFacade.checkForActiveJob(project.id),
+          this.mindmapFacade.checkForActiveJob(project.id),
+          this.audioFacade.checkForActiveJob(project.id),
+        ]);
       } finally {
+        // Safety net: ensure skeletons are removed even if checkForActiveJob throws.
         this.isAssetBootstrapLoading.set(false);
       }
 
@@ -548,18 +748,101 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
 
     if (this.isPipelineRunning(project.status)) {
       this.isAssetBootstrapLoading.set(false);
-      this.startPolling(project.id);
+      this.subscribeToProjectChanges(project.id);
     }
   }
 
-  private stopPolling(): void {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
+  // -- Mermaid mindmap pan/zoom --
+
+  protected zoomInMindmap(): void {
+    this.applyMindmapZoom(ProjectDetailPage.MINDMAP_BUTTON_ZOOM_FACTOR);
   }
 
-  // ── Status helpers ───────────────────────────────────────────────────
+  protected zoomOutMindmap(): void {
+    this.applyMindmapZoom(1 / ProjectDetailPage.MINDMAP_BUTTON_ZOOM_FACTOR);
+  }
+
+  protected resetMindmapViewport(): void {
+    this.mindmapScale.set(1);
+    this.mindmapOffsetX.set(0);
+    this.mindmapOffsetY.set(0);
+    this.mindmapIsPanning.set(false);
+    this.activeMindmapPointerId = null;
+  }
+
+  protected onMindmapWheel(event: WheelEvent): void {
+    event.preventDefault();
+    const container = event.currentTarget as HTMLElement | null;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    const anchorX = event.clientX - rect.left;
+    const anchorY = event.clientY - rect.top;
+    const zoomFactor = Math.exp(-event.deltaY * 0.0015);
+    this.applyMindmapZoom(zoomFactor, anchorX, anchorY);
+  }
+
+  protected onMindmapPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    const container = event.currentTarget as HTMLElement | null;
+    if (!container) return;
+
+    container.setPointerCapture(event.pointerId);
+    this.activeMindmapPointerId = event.pointerId;
+    this.lastMindmapPointerX = event.clientX;
+    this.lastMindmapPointerY = event.clientY;
+    this.mindmapIsPanning.set(true);
+  }
+
+  protected onMindmapPointerMove(event: PointerEvent): void {
+    if (!this.mindmapIsPanning()) return;
+    if (this.activeMindmapPointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - this.lastMindmapPointerX;
+    const deltaY = event.clientY - this.lastMindmapPointerY;
+    this.lastMindmapPointerX = event.clientX;
+    this.lastMindmapPointerY = event.clientY;
+
+    this.mindmapOffsetX.update((x) => x + deltaX);
+    this.mindmapOffsetY.update((y) => y + deltaY);
+  }
+
+  protected onMindmapPointerUp(event: PointerEvent): void {
+    if (this.activeMindmapPointerId !== event.pointerId) return;
+
+    const container = event.currentTarget as HTMLElement | null;
+    if (container?.hasPointerCapture(event.pointerId)) {
+      container.releasePointerCapture(event.pointerId);
+    }
+
+    this.activeMindmapPointerId = null;
+    this.mindmapIsPanning.set(false);
+  }
+
+  private applyMindmapZoom(zoomFactor: number, anchorX = 0, anchorY = 0): void {
+    const currentScale = this.mindmapScale();
+    const nextScale = this.clamp(
+      currentScale * zoomFactor,
+      ProjectDetailPage.MINDMAP_MIN_ZOOM,
+      ProjectDetailPage.MINDMAP_MAX_ZOOM,
+    );
+    if (nextScale === currentScale) return;
+
+    const currentOffsetX = this.mindmapOffsetX();
+    const currentOffsetY = this.mindmapOffsetY();
+    const localX = (anchorX - currentOffsetX) / currentScale;
+    const localY = (anchorY - currentOffsetY) / currentScale;
+
+    this.mindmapScale.set(nextScale);
+    this.mindmapOffsetX.set(anchorX - localX * nextScale);
+    this.mindmapOffsetY.set(anchorY - localY * nextScale);
+  }
+
+  private clamp(value: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  // -- Status helpers --
 
   protected isPipelineRunning(status: string): boolean {
     return ['created', 'ingesting', 'ingestion_completed', 'generating_assets'].includes(status);

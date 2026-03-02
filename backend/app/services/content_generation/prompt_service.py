@@ -21,8 +21,6 @@ from app.core.supabase import get_service_role_client
 
 logger = logging.getLogger(__name__)
 
-VALID_PROMPT_TYPES = frozenset({"summary", "narration", "mindmap", "infographic_text"})
-
 
 # ---------------------------------------------------------------------------
 # prompt_default table CRUD

@@ -35,6 +35,7 @@ import { OrganizationFacade } from '../../services/organization.facade';
 import { InfographicFacade } from '../../services/infographic.facade';
 import { MindmapFacade } from '../../services/mindmap.facade';
 import { AudioFacade } from '../../services/audio.facade';
+import { JobRealtimeService } from '../../services/job-realtime.service';
 import { PromptFacade } from '../../services/prompt.facade';
 import { OUTPUT_TO_PROMPT_TYPE, type PromptType } from '../../domain/prompt.types';
 
@@ -71,6 +72,7 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
     HlmSpinnerImports,
   ],
   providers: [
+    JobRealtimeService,
     InfographicFacade,
     MindmapFacade,
     AudioFacade,
@@ -428,52 +430,33 @@ export class ProjectGeneratePage implements OnInit {
     this.submitError.set(null);
     this.isSubmitting.set(true);
 
-    const sources = this.selectedSources();
     const output = this.selectedOutputType();
 
+    let error: { message: string } | null = null;
+
     if (output === 'infographic') {
-      const error = await this.infographicFacade.generateInfographic(proj.id);
-      this.isSubmitting.set(false);
-
-      if (error) {
-        this.submitError.set(error.message);
-        return;
-      }
-
-      await this.router.navigate([this.backLink()]);
-      return;
-    }
-
-    if (output === 'mindmap') {
+      error = await this.infographicFacade.generateInfographic(proj.id);
+    } else if (output === 'mindmap') {
       const queryBase = proj.projectDescription?.trim()
         ? `${proj.projectName}: ${proj.projectDescription}`
         : proj.projectName;
-      const error = await this.mindmapFacade.generateMindmap(proj.id, queryBase);
-      this.isSubmitting.set(false);
-
-      if (error) {
-        this.submitError.set(error.message);
-        return;
-      }
-
-      await this.router.navigate([this.backLink()]);
-      return;
-    }
-
-    if (output === 'audio') {
-      const error = await this.audioFacade.generateAudio(proj.id);
-      this.isSubmitting.set(false);
-
-      if (error) {
-        this.submitError.set(error.message);
-        return;
-      }
-
-      await this.router.navigate([this.backLink()]);
-      return;
+      error = await this.mindmapFacade.generateMindmap(proj.id, queryBase);
+    } else if (output === 'audio') {
+      error = await this.audioFacade.generateAudio(proj.id);
     }
 
     this.isSubmitting.set(false);
+
+    if (error) {
+      this.submitError.set(error.message);
+      return;
+    }
+
+    // Navigate with generating hint so the detail page shows the regen UI
+    // even if the worker completes the job before checkForActiveJob runs.
+    await this.router.navigate([this.backLink()], {
+      queryParams: { generating: output },
+    });
   }
 
   protected onInstructionInput(event: Event): void {

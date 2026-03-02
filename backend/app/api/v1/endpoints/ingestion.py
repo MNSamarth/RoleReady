@@ -10,10 +10,11 @@ from app.core.auth import (
     CurrentUser,
     authorize_project_admin,
 )
+from app.core.config import get_settings
 from app.core.supabase import get_service_role_client
-from app.services.data_ingestion.document_embeddings import process_documents_for_project
-from app.services.data_ingestion.github_embeddings import process_github_repo
+from app.services.job_execution import run_job_with_status
 from app.services.job_tracker import create_job, update_job_status
+from app.services.pipeline_steps import run_document_ingestion, run_github_ingestion
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -41,7 +42,6 @@ def _validate_project_document_ids(project_id: str, document_ids: list[str]) -> 
     if not document_ids:
         raise HTTPException(status_code=400, detail="document_ids must not be empty")
 
-    # service_role query is safe here because caller admin access was already validated.
     client = get_service_role_client()
     response = (
         client.schema("RoleReady")
@@ -62,25 +62,23 @@ def _validate_project_document_ids(project_id: str, document_ids: list[str]) -> 
 
 
 def _run_github_ingestion(project_id: str, repo_url: str, job_id: str) -> None:
-    """Background wrapper: updates job status around the actual ingestion."""
-    try:
-        update_job_status(job_id, "running")
-        process_github_repo(project_id, repo_url)
-        update_job_status(job_id, "completed")
-    except Exception as e:
-        logger.exception("GitHub ingestion failed for project %s", project_id)
-        update_job_status(job_id, "failed", error_message=str(e))
+    """Background wrapper for local mode job tracking."""
+    run_job_with_status(
+        job_id=job_id,
+        job_type="github_ingestion",
+        project_id=project_id,
+        runner=lambda: run_github_ingestion(project_id, repo_url),
+    )
 
 
 def _run_document_ingestion(project_id: str, document_ids: list[str], job_id: str) -> None:
-    """Background wrapper: updates job status around the actual ingestion."""
-    try:
-        update_job_status(job_id, "running")
-        process_documents_for_project(project_id, document_ids)
-        update_job_status(job_id, "completed")
-    except Exception as e:
-        logger.exception("Document ingestion failed for project %s", project_id)
-        update_job_status(job_id, "failed", error_message=str(e))
+    """Background wrapper for local mode job tracking."""
+    run_job_with_status(
+        job_id=job_id,
+        job_type="document_ingestion",
+        project_id=project_id,
+        runner=lambda: run_document_ingestion(project_id, document_ids),
+    )
 
 
 @router.post("/github")
@@ -95,12 +93,29 @@ async def ingest_github_repo(
     _validate_github_repo_url(str(request.repo_url))
 
     job = create_job(project_id_str, user.user_id, "github_ingestion")
-    background_tasks.add_task(
-        _run_github_ingestion,
-        project_id_str,
-        str(request.repo_url),
-        job["id"],
-    )
+
+    settings = get_settings()
+    if settings.use_cloud_tasks:
+        from app.core.cloud_tasks import enqueue_job
+        try:
+            enqueue_job(
+                job_id=job["id"],
+                job_type="github_ingestion",
+                project_id=project_id_str,
+                params={"repo_url": str(request.repo_url)},
+            )
+        except Exception as e:
+            logger.exception("Failed to enqueue github_ingestion for project %s", project_id_str)
+            update_job_status(job["id"], "failed", error_message=str(e))
+            raise HTTPException(status_code=502, detail="Failed to enqueue job")
+    else:
+        background_tasks.add_task(
+            _run_github_ingestion,
+            project_id_str,
+            str(request.repo_url),
+            job["id"],
+        )
+
     return {
         "message": "Ingestion started",
         "project_id": request.project_id,
@@ -122,12 +137,29 @@ async def ingest_documents(
     doc_ids_str = [str(uid) for uid in request.document_ids]
     _validate_project_document_ids(project_id_str, doc_ids_str)
     job = create_job(project_id_str, user.user_id, "document_ingestion")
-    background_tasks.add_task(
-        _run_document_ingestion,
-        project_id_str,
-        doc_ids_str,
-        job["id"],
-    )
+
+    settings = get_settings()
+    if settings.use_cloud_tasks:
+        from app.core.cloud_tasks import enqueue_job
+        try:
+            enqueue_job(
+                job_id=job["id"],
+                job_type="document_ingestion",
+                project_id=project_id_str,
+                params={"document_ids": doc_ids_str},
+            )
+        except Exception as e:
+            logger.exception("Failed to enqueue document_ingestion for project %s", project_id_str)
+            update_job_status(job["id"], "failed", error_message=str(e))
+            raise HTTPException(status_code=502, detail="Failed to enqueue job")
+    else:
+        background_tasks.add_task(
+            _run_document_ingestion,
+            project_id_str,
+            doc_ids_str,
+            job["id"],
+        )
+
     return {
         "message": "Document ingestion started",
         "project_id": request.project_id,

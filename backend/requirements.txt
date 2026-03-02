@@ -1,5 +1,6 @@
 fastapi
 uvicorn[standard]
+python-multipart
 gitingest
 langchain-community
 langchain-openai
@@ -12,3 +13,4 @@ pydantic
 pydantic-settings
 langchain-text-splitters
 openai
+google-cloud-tasks

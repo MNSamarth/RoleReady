@@ -30,6 +30,7 @@ import { HlmSpinnerImports } from '@app/ui/spinner';
 import { ProjectFacade } from '../../services/project.facade';
 import { OrganizationFacade } from '../../services/organization.facade';
 import { IngestionFacade } from '../../services/ingestion.facade';
+import { JobRealtimeService } from '../../services/job-realtime.service';
 import type { Project } from '../../domain/project.types';
 
 @Component({
@@ -50,6 +51,7 @@ import type { Project } from '../../domain/project.types';
   ],
   providers: [
     provideIcons({ lucideArrowLeft, lucideArrowRight, lucideCheck, lucideCircleAlert, lucideRefreshCw, lucideSparkles, lucideTrash2 }),
+    JobRealtimeService,
     IngestionFacade,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

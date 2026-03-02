@@ -4,7 +4,7 @@ import sys
 from typing import List, Optional, Dict, Any
 
 from app.core.supabase import get_service_role_client
-from app.core.gemini import generate_content, count_tokens, generate_image
+from app.core.gemini import generate_content, generate_image
 
 logger = logging.getLogger(__name__)
 

@@ -85,7 +85,7 @@ export class ProjectFacade {
 
   /**
    * Re-fetch a single project and merge the updated data into the local list.
-   * Useful for polling the pipeline status.
+   * Used when realtime events or explicit refreshes require a fresh project row.
    */
   async refreshProject(projectId: string): Promise<ProjectError | null> {
     const { data, errorMessage } = await this.projectService.getProject(projectId);

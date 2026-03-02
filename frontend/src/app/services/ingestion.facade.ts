@@ -1,23 +1,20 @@
 import { inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { IngestionService } from './ingestion.service';
+import { JobRealtimeService } from './job-realtime.service';
 import type { Job } from '../domain/ingestion.types';
 import { infraError, type IngestionError } from '../domain/ingestion.errors';
-
-const POLL_INTERVAL_MS = 3_000;
 
 @Injectable()
 export class IngestionFacade implements OnDestroy {
   private readonly ingestionService = inject(IngestionService);
+  private readonly jobRealtime = inject(JobRealtimeService);
 
   readonly latestGithubJob = signal<Job | null>(null);
   readonly isStarting = signal(false);
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private activeProjectId: string | null = null;
+  private unsubscribe: (() => void) | null = null;
 
   async checkForActiveJob(projectId: string): Promise<void> {
-    this.activeProjectId = projectId;
-
     const { data } = await this.ingestionService.getProjectJobs(projectId, 'github_ingestion');
     if (!data || data.length === 0) return;
 
@@ -25,13 +22,12 @@ export class IngestionFacade implements OnDestroy {
     this.latestGithubJob.set(latest);
 
     if (latest.status === 'pending' || latest.status === 'running') {
-      this.startPolling(projectId);
+      this.subscribeToJobUpdates(projectId);
     }
   }
 
   async startGithubIngestion(projectId: string, repoUrl: string): Promise<IngestionError | null> {
     this.isStarting.set(true);
-    this.activeProjectId = projectId;
 
     const { data, errorMessage } = await this.ingestionService.startGithubIngestion(
       projectId,
@@ -43,7 +39,6 @@ export class IngestionFacade implements OnDestroy {
       return infraError(errorMessage);
     }
 
-    // Optimistically set a pending job
     this.latestGithubJob.set({
       id: data!.jobId,
       projectId,
@@ -55,34 +50,40 @@ export class IngestionFacade implements OnDestroy {
       updatedAt: new Date().toISOString(),
     });
 
-    this.startPolling(projectId);
+    this.subscribeToJobUpdates(projectId);
     return null;
   }
 
   ngOnDestroy(): void {
-    this.stopPolling();
+    this.clearSubscription();
   }
 
-  private startPolling(projectId: string): void {
-    this.stopPolling();
+  private subscribeToJobUpdates(projectId: string): void {
+    this.clearSubscription();
+    this.jobRealtime.connect(projectId);
 
-    this.pollTimer = setInterval(async () => {
-      const { data } = await this.ingestionService.getProjectJobs(projectId, 'github_ingestion');
-      if (!data || data.length === 0) return;
+    this.unsubscribe = this.jobRealtime.onJobChange('github_ingestion', (payload) => {
+      this.latestGithubJob.set({
+        id: payload.id,
+        projectId: payload.projectId,
+        userId: payload.userId,
+        jobType: payload.jobType,
+        status: payload.status,
+        errorMessage: payload.errorMessage,
+        createdAt: payload.createdAt,
+        updatedAt: payload.updatedAt,
+      });
 
-      const latest = data[0];
-      this.latestGithubJob.set(latest);
-
-      if (latest.status === 'completed' || latest.status === 'failed') {
-        this.stopPolling();
+      if (payload.status === 'completed' || payload.status === 'failed') {
+        this.clearSubscription();
       }
-    }, POLL_INTERVAL_MS);
+    });
   }
 
-  private stopPolling(): void {
-    if (this.pollTimer !== null) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
+  private clearSubscription(): void {
+    if (this.unsubscribe) {
+      this.unsubscribe();
+      this.unsubscribe = null;
     }
   }
 }

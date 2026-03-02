@@ -13,6 +13,15 @@ interface InfographicRow {
   updated_at: string;
 }
 
+interface JobAcceptedRow {
+  job_id: string;
+  status: string;
+}
+
+function isJobAccepted(row: unknown): row is JobAcceptedRow {
+  return typeof row === 'object' && row !== null && 'job_id' in row && 'status' in row && !('id' in row);
+}
+
 function toInfographic(row: InfographicRow): Infographic {
   return {
     id: row.id,
@@ -23,6 +32,11 @@ function toInfographic(row: InfographicRow): Infographic {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+export interface GenerateInfographicResult {
+  readonly infographic: Infographic | null;
+  readonly jobId: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -39,8 +53,8 @@ export class InfographicService {
     return { data: toInfographic(result.data!), errorMessage: null };
   }
 
-  async generateInfographic(projectId: string): Promise<ServiceResult<Infographic>> {
-    const result = await this.api.post<InfographicRow>('/api/v1/infographics/generate', {
+  async generateInfographic(projectId: string): Promise<ServiceResult<GenerateInfographicResult>> {
+    const result = await this.api.post<InfographicRow | JobAcceptedRow>('/api/v1/infographics/generate', {
       project_id: projectId,
     });
 
@@ -48,6 +62,14 @@ export class InfographicService {
       return { data: null, errorMessage: result.errorMessage };
     }
 
-    return { data: toInfographic(result.data!), errorMessage: null };
+    const raw = result.data!;
+    if (isJobAccepted(raw)) {
+      return { data: { infographic: null, jobId: raw.job_id }, errorMessage: null };
+    }
+
+    return {
+      data: { infographic: toInfographic(raw as InfographicRow), jobId: null },
+      errorMessage: null,
+    };
   }
 }

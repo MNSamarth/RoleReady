@@ -13,6 +13,7 @@ GET  /projects/{id}/documents       – List documents for a project
 """
 
 import base64
+import logging
 import uuid
 from datetime import datetime
 from typing import List
@@ -27,6 +28,7 @@ from app.core.auth import (
     ProjectMemberAccess,
     authorize_organization_admin,
 )
+from app.core.config import get_settings
 from app.core.supabase import get_service_role_client
 from app.schemas.project import (
     DocumentResponse,
@@ -34,14 +36,25 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectUpdate,
 )
+from app.services.job_tracker import update_job_status
 from app.services.pipeline_service import run_project_pipeline
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _update_project_status_direct(project_id: str, status: str) -> None:
+    """Update project status without importing the full pipeline module."""
+    client = get_service_role_client()
+    client.schema("RoleReady").table("project").update({
+        "status": status,
+        "updated_at": datetime.utcnow().isoformat(),
+    }).eq("id", project_id).execute()
+
 
 def generate_project_id() -> str:
     """Generate unique project ID"""
@@ -138,8 +151,33 @@ async def create_project(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
-    # Trigger the background pipeline (non‑blocking)
-    background_tasks.add_task(run_project_pipeline, project_id)
+    # Trigger the background pipeline (non-blocking)
+    settings = get_settings()
+    if settings.use_cloud_tasks:
+        from app.core.cloud_tasks import enqueue_job
+        from app.services.job_tracker import create_job
+
+        # Enqueue individual pipeline steps as separate Cloud Tasks.
+        # Each step retries independently on failure.
+        github_job_enqueued = False
+        if project.github_link:
+            gh_job = create_job(project_id, user.user_id, "github_ingestion")
+            try:
+                enqueue_job(
+                    job_id=gh_job["id"],
+                    job_type="github_ingestion",
+                    project_id=project_id,
+                    params={"repo_url": project.github_link},
+                )
+                github_job_enqueued = True
+            except Exception as e:
+                logger.exception("Failed to enqueue github_ingestion for project %s", project_id)
+                update_job_status(gh_job["id"], "failed", error_message=str(e))
+        # Pipeline status updates are handled by the worker via job_tracker.
+        if github_job_enqueued:
+            _update_project_status_direct(project_id, "ingesting")
+    else:
+        background_tasks.add_task(run_project_pipeline, project_id)
 
     return ProjectResponse(**response.data[0])
 
