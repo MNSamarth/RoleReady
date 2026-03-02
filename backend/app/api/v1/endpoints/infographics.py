@@ -7,9 +7,8 @@ from uuid import UUID
 
 from app.core.auth import (
     CurrentUser,
-    check_admin_for_organization,
-    check_member_of_organization,
-    get_project_organization_id,
+    ProjectMemberAccess,
+    authorize_project_admin,
 )
 from app.services.content_generation.generate_infographics import generate_infographic
 from app.services.content_generation.infographic_service import (
@@ -28,15 +27,10 @@ class InfographicGenerateRequest(BaseModel):
 
 @router.get("/{project_id}", response_model=Dict[str, Any])
 async def get_infographic(
-    project_id: UUID,
-    user: CurrentUser,
+    access: ProjectMemberAccess,
 ):
     """Retrieve an existing infographic for a project."""
-    project_id_str = str(project_id)
-    org_id = await get_project_organization_id(project_id_str)
-    await check_member_of_organization(user.user_id, org_id)
-
-    record = get_infographic_for_project(project_id_str)
+    record = get_infographic_for_project(access.project_id)
     if not record:
         raise HTTPException(status_code=404, detail="Infographic not found for this project.")
     return record
@@ -49,8 +43,7 @@ async def generate_project_infographic(
 ):
     """Generate or regenerate an infographic for a project. Admin role required."""
     project_id_str = str(request.project_id)
-    org_id = await get_project_organization_id(project_id_str)
-    await check_admin_for_organization(user.user_id, org_id)
+    await authorize_project_admin(user, project_id_str)
 
     job = create_job(project_id_str, user.user_id, "infographic_generation")
     job_id = job["id"]
@@ -70,8 +63,11 @@ async def generate_project_infographic(
             update_job_status(job_id, "failed", error_message=msg)
             raise HTTPException(status_code=502, detail=msg)
 
-        response_data = upsert_infographic(project_id_str, result.get("image_url", ""))
-        response_data["infographic_text"] = result["text"]
+        response_data = upsert_infographic(
+            project_id=project_id_str,
+            image_url=result.get("image_url"),
+            infographic_text=result.get("text"),
+        )
         update_job_status(job_id, "completed")
         return response_data
 

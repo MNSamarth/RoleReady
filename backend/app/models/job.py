@@ -3,7 +3,7 @@ from typing import Literal, Optional
 from uuid import UUID
 from datetime import datetime
 
-JobType = Literal['github_ingestion', 'document_ingestion', 'infographic_generation']
+JobType = Literal['github_ingestion', 'document_ingestion', 'infographic_generation', 'tts_generation']
 JobStatus = Literal['pending', 'running', 'completed', 'failed']
 
 

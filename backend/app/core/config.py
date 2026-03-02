@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     supabase_publishable_key: str
     supabase_secret_key: str
     gemini_api_key: str = ""
+    openai_api_key: str = ""
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_embedding_output_dimensionality: int = 768
     cors_origins: str = "http://localhost:4200"
 
     @property

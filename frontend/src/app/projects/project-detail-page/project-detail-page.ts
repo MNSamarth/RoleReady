@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
+import { Marked } from 'marked';
 import {
   lucideArrowLeft,
   lucideBadgeCheck,
@@ -29,6 +30,8 @@ import { HlmSpinnerImports } from '@app/ui/spinner';
 import { ProjectFacade } from '../../services/project.facade';
 import { OrganizationFacade } from '../../services/organization.facade';
 import { InfographicFacade } from '../../services/infographic.facade';
+import { MindmapFacade } from '../../services/mindmap.facade';
+import { AudioFacade } from '../../services/audio.facade';
 
 @Component({
   selector: 'app-project-detail-page',
@@ -55,6 +58,8 @@ import { InfographicFacade } from '../../services/infographic.facade';
       lucideX,
     }),
     InfographicFacade,
+    MindmapFacade,
+    AudioFacade,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -160,7 +165,7 @@ import { InfographicFacade } from '../../services/infographic.facade';
           <div hlmAlert variant="destructive">
             <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
             <p hlmAlertDescription>
-              The pipeline failed for this project. Please check the backend logs or try again.
+              The pipeline failed for this project. Some generated resources may still be available.
             </p>
           </div>
         }
@@ -209,7 +214,7 @@ import { InfographicFacade } from '../../services/infographic.facade';
             </div>
           </div>
           <div hlmCardContent>
-            @if (infographicFacade.isLoading()) {
+            @if (isAssetBootstrapLoading() || infographicFacade.isLoading()) {
               <div class="flex gap-4">
                 <div class="w-56 shrink-0 space-y-2">
                   <hlm-skeleton class="aspect-square w-full rounded-sm" />
@@ -270,7 +275,7 @@ import { InfographicFacade } from '../../services/infographic.facade';
                 <details class="mt-4">
                   <summary class="cursor-pointer text-sm font-medium">Text outline</summary>
                   <div class="prose prose-sm max-w-none dark:prose-invert mt-2">
-                    <p class="whitespace-pre-line">{{ info.infographicText }}</p>
+                    <div [innerHTML]="infographicTextOutlineHtml()"></div>
                   </div>
                 </details>
               }
@@ -291,6 +296,49 @@ import { InfographicFacade } from '../../services/infographic.facade';
           </div>
         </section>
 
+        <!-- Mindmap -->
+        <section hlmCard>
+          <div hlmCardHeader>
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 hlmCardTitle>Mindmap</h2>
+                <p hlmCardDescription>AI-generated Mermaid mindmap of this project.</p>
+              </div>
+            </div>
+          </div>
+          <div hlmCardContent>
+            @if (isAssetBootstrapLoading() || mindmapFacade.isLoading()) {
+              <div class="space-y-2" role="status" aria-label="Loading mindmap">
+                <hlm-skeleton class="h-5 w-32" />
+                <hlm-skeleton class="h-64 w-full rounded-md" />
+              </div>
+            } @else if (mindmapFacade.svg(); as svg) {
+              <div class="overflow-auto rounded-md border bg-background p-3">
+                <div class="min-w-[480px]" [innerHTML]="svg"></div>
+              </div>
+              <p class="mt-2 text-xs text-muted-foreground">
+                Retrieved {{ mindmapFacade.mindmap()?.retrievedCount ?? 0 }} context chunks.
+              </p>
+              @if (mindmapFacade.mindmap()?.warning; as warning) {
+                <p class="text-xs text-muted-foreground">{{ warning }}</p>
+              }
+            } @else {
+              <div class="space-y-3 py-2">
+                <p class="text-sm text-muted-foreground">
+                  No mindmap has been generated for this project yet.
+                </p>
+              </div>
+            }
+
+            @if (mindmapError()) {
+              <div hlmAlert variant="destructive" class="mt-4">
+                <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                <p hlmAlertDescription>{{ mindmapError() }}</p>
+              </div>
+            }
+          </div>
+        </section>
+
         <!-- Audio -->
         <section hlmCard>
           <div hlmCardHeader>
@@ -302,11 +350,44 @@ import { InfographicFacade } from '../../services/infographic.facade';
             </div>
           </div>
           <div hlmCardContent>
-            <div class="space-y-3 py-2">
-              <p class="text-sm text-muted-foreground">
-                TODO: No audio has been generated for this project yet.
-              </p>
-            </div>
+            @if (audioFacade.isLoading()) {
+              <div class="space-y-2" role="status" aria-label="Loading audio">
+                <hlm-skeleton class="h-12 w-full rounded-md" />
+              </div>
+            } @else if (audioFacade.audio(); as audio) {
+              @if (audio.audioUrl) {
+                <audio controls preload="metadata" class="w-full">
+                  <source [src]="audio.audioUrl" [type]="audioMimeType(audio.format)" />
+                  Your browser does not support the audio element.
+                </audio>
+                <p class="mt-2 text-xs text-muted-foreground">
+                  Voice: {{ audio.voice }} &middot; Model: {{ audio.model }} &middot; Format: {{ audio.format }}
+                </p>
+                @if (audio.script) {
+                  <details class="mt-4">
+                    <summary class="cursor-pointer text-sm font-medium">Narration script</summary>
+                    <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground">{{ audio.script }}</p>
+                  </details>
+                }
+              } @else {
+                <p class="text-sm text-muted-foreground py-2">
+                  Audio is being processed.
+                </p>
+              }
+            } @else {
+              <div class="space-y-3 py-2">
+                <p class="text-sm text-muted-foreground">
+                  No audio has been generated for this project yet.
+                </p>
+              </div>
+            }
+
+            @if (audioError()) {
+              <div hlmAlert variant="destructive" class="mt-4">
+                <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                <p hlmAlertDescription>{{ audioError() }}</p>
+              </div>
+            }
           </div>
         </section>
 
@@ -357,14 +438,20 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   protected readonly infographicFacade = inject(InfographicFacade);
+  protected readonly mindmapFacade = inject(MindmapFacade);
+  protected readonly audioFacade = inject(AudioFacade);
   private readonly route = inject(ActivatedRoute);
+  private readonly markdown = new Marked({ gfm: true, breaks: true });
 
   private pollTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly isLoading = signal(true);
+  protected readonly isAssetBootstrapLoading = signal(false);
   protected readonly isAdmin = computed(() => this.orgFacade.isAdmin());
   protected readonly projectsLink = computed(() => `/${this.orgFacade.activeOrgSlug()}/projects`);
   protected readonly infographicError = signal<string | null>(null);
+  protected readonly mindmapError = signal<string | null>(null);
+  protected readonly audioError = signal<string | null>(null);
 
   protected readonly project = computed(() => {
     const projectId = this.route.snapshot.paramMap.get('projectId');
@@ -377,29 +464,45 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     return !!(proj.githubLink || proj.jiraLink || proj.confluenceLink);
   });
 
-  async ngOnInit(): Promise<void> {
-    const error = await this.projectFacade.loadProjects();
-    this.isLoading.set(false);
+  protected readonly infographicTextOutlineHtml = computed(() => {
+    const text = this.infographicFacade.infographic()?.infographicText;
+    if (!text) return '';
 
-    if (error) {
-      console.error('[ProjectDetailPage] loadProjects failed:', error);
+    const parsed = this.markdown.parse(text);
+    return typeof parsed === 'string' ? parsed : '';
+  });
+
+  async ngOnInit(): Promise<void> {
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    if (!projectId) {
+      this.isLoading.set(false);
       return;
     }
 
-    const proj = this.project();
-    if (proj) {
-      // Load infographic if the project has completed the pipeline
-      if (proj.status === 'completed') {
-        const loadError = await this.infographicFacade.loadInfographic(proj.id);
-        if (loadError) {
-          this.infographicError.set(loadError.message);
-        }
+    // If cached project exists, render header immediately and keep asset skeletons
+    // until the first fresh asset fetch resolves.
+    const cached = this.project();
+    if (cached) {
+      if (!this.isPipelineRunning(cached.status)) {
+        this.isAssetBootstrapLoading.set(true);
       }
+      this.isLoading.set(false);
+      if (this.isPipelineRunning(cached.status)) {
+        this.startPolling(cached.id);
+      }
+    }
 
-      // Start polling if the pipeline is still running
-      if (this.isPipelineRunning(proj.status)) {
-        this.startPolling(proj.id);
-      }
+    const refreshError = await this.projectFacade.refreshProject(projectId);
+    this.isLoading.set(false);
+    if (refreshError && !this.project()) {
+      this.isAssetBootstrapLoading.set(false);
+      console.error('[ProjectDetailPage] refreshProject failed:', refreshError);
+      return;
+    }
+
+    const latest = this.project();
+    if (latest) {
+      await this.syncProjectUi(latest);
     }
   }
 
@@ -410,20 +513,43 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   // ── Polling ──────────────────────────────────────────────────────────
 
   private startPolling(projectId: string): void {
+    this.stopPolling();
     this.pollTimer = setInterval(async () => {
       await this.projectFacade.refreshProject(projectId);
       const proj = this.project();
       if (proj && !this.isPipelineRunning(proj.status)) {
         this.stopPolling();
-        // Load generated content once pipeline finishes
-        if (proj.status === 'completed') {
-          const loadError = await this.infographicFacade.loadInfographic(proj.id);
-          if (loadError) {
-            this.infographicError.set(loadError.message);
-          }
-        }
+        await this.syncProjectUi(proj);
       }
     }, 5000);
+  }
+
+  private async syncProjectUi(project: { id: string; status: string }): Promise<void> {
+    if (!this.isPipelineRunning(project.status)) {
+      this.infographicError.set(null);
+      this.mindmapError.set(null);
+      this.audioError.set(null);
+
+      try {
+        const [infographicLoadError, mindmapLoadError, audioLoadError] = await Promise.all([
+          this.infographicFacade.loadInfographic(project.id),
+          this.mindmapFacade.loadMindmap(project.id),
+          this.audioFacade.loadAudio(project.id),
+        ]);
+        if (infographicLoadError) this.infographicError.set(infographicLoadError.message);
+        if (mindmapLoadError) this.mindmapError.set(mindmapLoadError.message);
+        if (audioLoadError) this.audioError.set(audioLoadError.message);
+      } finally {
+        this.isAssetBootstrapLoading.set(false);
+      }
+
+      return;
+    }
+
+    if (this.isPipelineRunning(project.status)) {
+      this.isAssetBootstrapLoading.set(false);
+      this.startPolling(project.id);
+    }
   }
 
   private stopPolling(): void {
@@ -481,6 +607,18 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       failed: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
     };
     return classes[status] ?? 'bg-gray-100 text-gray-700';
+  }
+
+  protected audioMimeType(format: string): string {
+    const types: Record<string, string> = {
+      mp3: 'audio/mpeg',
+      opus: 'audio/opus',
+      aac: 'audio/aac',
+      flac: 'audio/flac',
+      wav: 'audio/wav',
+      pcm: 'audio/L16',
+    };
+    return types[format] ?? 'audio/mpeg';
   }
 
   protected formatDate(iso: string): string {

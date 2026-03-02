@@ -2,7 +2,7 @@
 Project CRUD endpoints with integrated pipeline trigger.
 
 POST /projects/           – Create a project and kick off the background pipeline
-GET  /projects/           – List projects (optionally filtered by organization)
+GET  /projects/           – List projects for one organization
 GET  /projects/{id}       – Get a single project
 PUT  /projects/{id}       – Update a project
 DELETE /projects/{id}     – Delete a project
@@ -12,20 +12,27 @@ POST /projects/{id}/documents/bulk  – Upload multiple documents
 GET  /projects/{id}/documents       – List documents for a project
 """
 
-from typing import List, Optional
-import uuid
 import base64
+import uuid
 from datetime import datetime
+from typing import List
 
-from fastapi import APIRouter, HTTPException, File, UploadFile, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
+from app.core.auth import (
+    CurrentUser,
+    OrganizationMemberAccess,
+    ProjectAdminAccess,
+    ProjectMemberAccess,
+    authorize_organization_admin,
+)
 from app.core.supabase import get_service_role_client
 from app.schemas.project import (
-    ProjectCreate,
-    ProjectUpdate,
-    ProjectResponse,
     DocumentResponse,
+    ProjectCreate,
+    ProjectResponse,
+    ProjectUpdate,
 )
 from app.services.pipeline_service import run_project_pipeline
 
@@ -41,6 +48,50 @@ def generate_project_id() -> str:
     return str(uuid.uuid4())
 
 
+async def _insert_document(project_id: str, file: UploadFile) -> "FileUploadResponse":
+    """Insert one uploaded file into RoleReady.document."""
+    # service_role bypasses RLS, so handlers must call this only after ProjectAdminAccess check.
+    supabase = get_service_role_client()
+    file_content = await file.read()
+    content_type = file.content_type or "application/octet-stream"
+    is_text = content_type.startswith("text/")
+
+    content_str = (
+        file_content.decode("utf-8", errors="replace")
+        if is_text
+        else base64.b64encode(file_content).decode("utf-8")
+    )
+
+    now = datetime.utcnow().isoformat()
+    document_data = {
+        "id": str(uuid.uuid4()),
+        "project_id": project_id,
+        "filename": file.filename or "unknown",
+        "content": content_str,
+        "chunk_index": 0,
+        "metadata": {
+            "content_type": content_type,
+            "size": len(file_content),
+            "encoding": "utf-8" if is_text else "base64",
+        },
+        "processed": False,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+    response = supabase.schema("RoleReady").table("document").insert(document_data).execute()
+    if not response.data:
+        raise HTTPException(status_code=500, detail="Failed to upload document")
+
+    return FileUploadResponse(
+        document_id=document_data["id"],
+        filename=document_data["filename"],
+        content_type=content_type,
+        size=len(file_content),
+        project_id=project_id,
+    )
+
+
 # ---------------------------------------------------------------------------
 # CRUD
 # ---------------------------------------------------------------------------
@@ -49,6 +100,7 @@ def generate_project_id() -> str:
 async def create_project(
     project: ProjectCreate,
     background_tasks: BackgroundTasks,
+    user: CurrentUser,
 ):
     """
     Create a new project.
@@ -57,6 +109,9 @@ async def create_project(
     background (Data Ingestion → AI Content Generation).  The API returns
     immediately with status ``created``.
     """
+    org_id = str(project.organization_id)
+    await authorize_organization_admin(user, org_id)
+
     supabase = get_service_role_client()
     project_id = generate_project_id()
     now = datetime.utcnow()
@@ -65,7 +120,7 @@ async def create_project(
         "id": project_id,
         "title": project.title,
         "description": project.description,
-        "organization_id": str(project.organization_id) if project.organization_id else None,
+        "organization_id": org_id,
         "github_link": project.github_link,
         "jira_link": project.jira_link,
         "confluence_link": project.confluence_link,
@@ -90,8 +145,9 @@ async def create_project(
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
-async def get_project(project_id: str):
+async def get_project(access: ProjectMemberAccess):
     """Get a project by ID"""
+    project_id = access.project_id
     supabase = get_service_role_client()
 
     try:
@@ -107,17 +163,25 @@ async def get_project(project_id: str):
 
 
 @router.get("/", response_model=List[ProjectResponse])
-async def list_projects(organization_id: Optional[str] = None, limit: int = 100, offset: int = 0):
-    """List all projects, optionally filtered by organization"""
+async def list_projects(
+    access: OrganizationMemberAccess,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """List projects for one organization."""
+    organization_id = access.organization_id
     supabase = get_service_role_client()
 
     try:
-        query = supabase.schema("RoleReady").table("project").select("*")
-
-        if organization_id:
-            query = query.eq("organization_id", organization_id)
-
-        response = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
+        response = (
+            supabase.schema("RoleReady")
+            .table("project")
+            .select("*")
+            .eq("organization_id", organization_id)
+            .order("created_at", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
 
         return [ProjectResponse(**project) for project in response.data or []]
     except Exception as e:
@@ -125,17 +189,19 @@ async def list_projects(organization_id: Optional[str] = None, limit: int = 100,
 
 
 @router.put("/{project_id}", response_model=ProjectResponse)
-async def update_project(project_id: str, project: ProjectUpdate):
+async def update_project(project: ProjectUpdate, access: ProjectAdminAccess):
     """Update a project"""
+    project_id = access.project_id
     supabase = get_service_role_client()
+
+    if project.organization_id is not None:
+        raise HTTPException(status_code=400, detail="organization_id cannot be updated")
 
     update_data = {}
     if project.title is not None:
         update_data["title"] = project.title
     if project.description is not None:
         update_data["description"] = project.description
-    if project.organization_id is not None:
-        update_data["organization_id"] = str(project.organization_id)
     if project.github_link is not None:
         update_data["github_link"] = project.github_link
     if project.jira_link is not None:
@@ -143,8 +209,10 @@ async def update_project(project_id: str, project: ProjectUpdate):
     if project.confluence_link is not None:
         update_data["confluence_link"] = project.confluence_link
 
-    if update_data:
-        update_data["updated_at"] = datetime.utcnow().isoformat()
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No updatable fields provided")
+
+    update_data["updated_at"] = datetime.utcnow().isoformat()
 
     try:
         response = supabase.schema("RoleReady").table("project").update(update_data).eq("id", project_id).execute()
@@ -159,8 +227,9 @@ async def update_project(project_id: str, project: ProjectUpdate):
 
 
 @router.delete("/{project_id}")
-async def delete_project(project_id: str):
+async def delete_project(access: ProjectAdminAccess):
     """Delete a project"""
+    project_id = access.project_id
     supabase = get_service_role_client()
 
     try:
@@ -189,49 +258,13 @@ class FileUploadResponse(BaseModel):
 
 @router.post("/{project_id}/documents", response_model=FileUploadResponse)
 async def upload_document(
-    project_id: str,
+    access: ProjectAdminAccess,
     file: UploadFile = File(...),
 ):
-    """Upload a document for a project"""
-    supabase = get_service_role_client()
-
+    """Upload a document for a project. Admin role required."""
+    project_id = access.project_id
     try:
-        file_content = await file.read()
-
-        if file.content_type and file.content_type.startswith("text/"):
-            content_str = file_content.decode("utf-8")
-        else:
-            content_str = base64.b64encode(file_content).decode("utf-8")
-
-        document_data = {
-            "id": str(uuid.uuid4()),
-            "project_id": project_id,
-            "filename": file.filename or "unknown",
-            "content": content_str,
-            "chunk_index": 0,
-            "metadata": {
-                "content_type": file.content_type,
-                "size": len(file_content),
-                "encoding": "utf-8" if file.content_type and file.content_type.startswith("text/") else "base64",
-            },
-            "processed": False,
-            "created_at": datetime.utcnow().isoformat(),
-            "updated_at": datetime.utcnow().isoformat(),
-        }
-
-        response = supabase.schema("RoleReady").table("document").insert(document_data).execute()
-
-        if response.data and len(response.data) > 0:
-            return FileUploadResponse(
-                document_id=document_data["id"],
-                filename=document_data["filename"],
-                content_type=file.content_type or "application/octet-stream",
-                size=len(file_content),
-                project_id=project_id,
-            )
-        else:
-            raise HTTPException(status_code=500, detail="Failed to upload document")
-
+        return await _insert_document(project_id, file)
     except HTTPException:
         raise
     except Exception as e:
@@ -240,17 +273,20 @@ async def upload_document(
 
 @router.post("/{project_id}/documents/bulk", response_model=List[FileUploadResponse])
 async def bulk_upload_documents(
-    project_id: str,
+    access: ProjectAdminAccess,
     files: List[UploadFile] = File(...),
 ):
-    """Upload multiple documents for a project"""
+    """Upload multiple documents for a project. Admin role required."""
+    project_id = access.project_id
     results = []
     errors = []
 
     for file in files:
         try:
-            result = await upload_document(project_id, file)
+            result = await _insert_document(project_id, file)
             results.append(result)
+        except HTTPException as e:
+            errors.append(f"Error uploading {file.filename}: {e.detail}")
         except Exception as e:
             errors.append(f"Error uploading {file.filename}: {str(e)}")
 
@@ -261,8 +297,13 @@ async def bulk_upload_documents(
 
 
 @router.get("/{project_id}/documents", response_model=List[DocumentResponse])
-async def list_documents(project_id: str, limit: int = 100, offset: int = 0):
+async def list_documents(
+    access: ProjectMemberAccess,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
     """List all documents for a project"""
+    project_id = access.project_id
     supabase = get_service_role_client()
 
     try:

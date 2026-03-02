@@ -1,29 +1,21 @@
 """Mindmap generation service using Supabase (pgvector) + Gemini.
 
-This is the service layer (no FastAPI imports). It is a Python port of:
-- roleready-mindmap/supabase/functions/generate-mindmap/index.ts
-
-Public API:
-- generate_mindmap(...)
-
-Environment variables (optional):
-- SUPABASE_URL
-- SUPABASE_SERVICE_ROLE_KEY
-- GEMINI_API_KEY
+Service layer only (no FastAPI imports).
 """
 
 from __future__ import annotations
 
-import json
-import os
-import socket
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
+from app.core.config import get_settings
+from app.core.gemini import embed_text_or_raise, generate_content_or_raise
+from app.core.supabase import get_service_role_client
 
-_DEFAULT_TIMEOUT_S = 30
+_DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
+_GENERATION_MODEL = "gemini-2.0-flash"
+_GENERATION_TEMPERATURE = 0.3
+_GENERATION_MAX_OUTPUT_TOKENS = 800
 
 
 class MindmapError(RuntimeError):
@@ -41,141 +33,106 @@ class MatchDoc:
     similarity: float
 
 
-def _post_json(
-    url: str,
-    body: Dict[str, Any],
-    headers: Dict[str, str],
-    timeout_s: int = _DEFAULT_TIMEOUT_S,
-) -> Any:
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url=url, data=data, method="POST")
-    for k, v in headers.items():
-        req.add_header(k, v)
+def gemini_embed(
+    text: str,
+    *,
+    model: str,
+    output_dimensionality: int,
+) -> List[float]:
+    """Embed text via shared Gemini SDK client."""
+    if not model:
+        raise MindmapError("Missing Gemini embedding model configuration")
+    if output_dimensionality <= 0:
+        raise MindmapError("GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY must be positive")
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            raw = resp.read().decode("utf-8")
-            if not raw:
-                return None
-            return json.loads(raw)
-    except urllib.error.HTTPError as e:
-        try:
-            err_body = e.read().decode("utf-8")
-        except Exception:
-            err_body = ""
-        raise MindmapError(f"HTTP {e.code} calling {url}: {err_body or e.reason}") from e
-    except (urllib.error.URLError, socket.timeout) as e:
-        raise MindmapError(f"Network error calling {url}: {e}") from e
+        return embed_text_or_raise(
+            text,
+            model=model,
+            output_dimensionality=output_dimensionality,
+            task_type="RETRIEVAL_QUERY",
+        )
+    except Exception as exc:
+        message = str(exc)
+        # Surface a clear message when model availability is the issue.
+        if "not found" in message.lower() or "404" in message:
+            raise MindmapError(
+                f"Gemini embedding model '{model}' is unavailable for embedContent."
+            ) from exc
+        raise MindmapError(f"Failed to generate Gemini embedding: {message}") from exc
 
 
-def gemini_embed(text: str, api_key: str) -> List[float]:
-    """Embed text via Gemini embedContent API."""
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent"
-    )
-
-    data = _post_json(
-        url,
-        body={"content": {"parts": [{"text": text}]}},
-        headers={
-            "content-type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-    )
-
-    values = (data or {}).get("embedding", {}).get("values")
-    if not isinstance(values, list) or not values:
-        raise MindmapError("Gemini embedContent returned no embedding values")
-
-    return [float(v) for v in values]
-
-
-def gemini_generate_mermaid(query: str, context: str, api_key: str) -> str:
-    """Generate Mermaid mindmap text via Gemini generateContent API."""
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-    )
-
-    prompt = "\n".join(
+def _build_mermaid_prompt(query: str, context: str, instruction: str) -> str:
+    return "\n".join(
         [
-            "You generate Mermaid diagrams for mindmaps.",
-            "Return ONLY valid Mermaid text (no Markdown fences, no commentary).",
-            "Use Mermaid mindmap syntax: start with a line `mindmap`.",
+            instruction,
+            "Output contract (strict):",
+            "- Your response MUST be Mermaid notation only.",
+            "- The first non-empty line MUST be exactly: mindmap",
+            "- The second non-empty line MUST define the root node in this form: `  root((...))`",
+            "- Use valid Mermaid mindmap syntax only.",
+            "- Do NOT output Markdown code fences.",
+            "- Do NOT output explanations, headings, or any non-Mermaid prose.",
+            "- Do NOT include source annotations or metadata tags (e.g. `[src:...]`, `chunk:...`, `doc:...`).",
             "Keep labels short. Prefer 2-4 levels deep. Avoid special characters that often break parsing.",
-            "If you can, append a source marker at the end of a node label like ` [src:SOURCE_ID]`.",
             "",
             f"User request: {query}",
             "",
             "Relevant context snippets:",
             context or "(no context)",
             "",
-            "Now output the Mermaid diagram:",
+            "Now return ONLY the Mermaid mindmap text:",
         ]
     )
 
-    data = _post_json(
-        url,
-        body={
-            "contents": [
-                {"role": "user", "parts": [{"text": prompt}]},
-            ],
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 800},
-        },
-        headers={
-            "content-type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-    )
 
-    candidates = (data or {}).get("candidates") or []
-    parts: List[str] = []
-    if candidates:
-        content_obj = (candidates[0] or {}).get("content") or {}
-        for part in (content_obj.get("parts") or []):
-            text = (part or {}).get("text")
-            if isinstance(text, str) and text:
-                parts.append(text)
+def gemini_generate_mermaid(query: str, context: str, instruction: str) -> str:
+    """Generate Mermaid mindmap text via shared Gemini SDK client."""
+    prompt = _build_mermaid_prompt(query, context, instruction)
 
-    mermaid = "".join(parts).strip()
-    if not mermaid:
-        raise MindmapError("Gemini returned empty Mermaid text")
+    try:
+        mermaid = generate_content_or_raise(
+            prompt,
+            model=_GENERATION_MODEL,
+            temperature=_GENERATION_TEMPERATURE,
+            max_output_tokens=_GENERATION_MAX_OUTPUT_TOKENS,
+        )
+    except Exception as exc:
+        raise MindmapError(f"Failed to generate Mermaid mindmap: {exc}") from exc
 
     # Strip accidental code fences, just in case.
-    if mermaid.lower().startswith("```"):
-        mermaid = mermaid.replace("```mermaid", "```")
-        mermaid = mermaid.lstrip("` ").lstrip()
-    if mermaid.endswith("```"):
-        mermaid = mermaid[: -3].strip()
+    normalized = mermaid.strip()
+    if normalized.lower().startswith("```"):
+        normalized = normalized.replace("```mermaid", "```")
+        normalized = normalized.lstrip("` ").lstrip()
+    if normalized.endswith("```"):
+        normalized = normalized[:-3].strip()
 
-    return mermaid.strip()
+    if not normalized:
+        raise MindmapError("Gemini returned empty Mermaid text")
+
+    return normalized
 
 
 def _supabase_rpc_match_embedding(
     *,
-    supabase_url: str,
-    service_role_key: str,
     query_embedding: List[float],
     match_count: int,
     filter_project_id: Optional[str],
 ) -> List[MatchDoc]:
-    base = supabase_url.rstrip("/")
-    url = f"{base}/rest/v1/rpc/match_embedding"
-
     payload: Dict[str, Any] = {
         "query_embedding": query_embedding,
         "match_count": match_count,
         "filter_project_id": filter_project_id,
     }
 
-    data = _post_json(
-        url,
-        body=payload,
-        headers={
-            "content-type": "application/json",
-            "apikey": service_role_key,
-            "authorization": f"Bearer {service_role_key}",
-        },
-    )
+    client = get_service_role_client()
+    try:
+        response = client.rpc("match_embedding", payload).execute()
+    except Exception as exc:
+        raise MindmapError(f"Error calling Supabase RPC match_embedding: {exc}") from exc
+
+    data = response.data
 
     if not isinstance(data, list):
         return []
@@ -207,9 +164,6 @@ def _supabase_rpc_match_embedding(
 def generate_mindmap(
     *,
     query: str,
-    supabase_url: Optional[str] = None,
-    supabase_service_role_key: Optional[str] = None,
-    gemini_api_key: Optional[str] = None,
     max_docs: int = 6,
     project_id: Optional[str] = None,
     require_context: bool = True,
@@ -224,24 +178,22 @@ def generate_mindmap(
     if not query:
         raise MindmapError("Missing query")
 
-    supabase_url = supabase_url or os.getenv("SUPABASE_URL")
-    supabase_service_role_key = supabase_service_role_key or os.getenv(
-        "SUPABASE_SERVICE_ROLE_KEY"
-    )
-    gemini_api_key = gemini_api_key or os.getenv("GEMINI_API_KEY")
-
-    if not supabase_url or not supabase_service_role_key:
-        raise MindmapError("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY")
-    if not gemini_api_key:
+    settings = get_settings()
+    if not settings.gemini_api_key:
         raise MindmapError("Missing GEMINI_API_KEY")
+
+    embedding_model = settings.gemini_embedding_model or _DEFAULT_EMBEDDING_MODEL
+    embedding_output_dimensionality = settings.gemini_embedding_output_dimensionality
 
     max_docs_int = max(1, min(12, int(max_docs)))
 
-    embedding = gemini_embed(query, gemini_api_key)
+    embedding = gemini_embed(
+        query,
+        model=embedding_model,
+        output_dimensionality=embedding_output_dimensionality,
+    )
 
     match_docs = _supabase_rpc_match_embedding(
-        supabase_url=supabase_url,
-        service_role_key=supabase_service_role_key,
         query_embedding=embedding,
         match_count=max_docs_int,
         filter_project_id=project_id,
@@ -254,21 +206,23 @@ def generate_mindmap(
         )
 
     context_blocks: List[str] = []
-    for idx, d in enumerate(match_docs):
+    for idx, doc in enumerate(match_docs):
         header_parts: List[str] = []
-        if d.source:
-            header_parts.append(f"src:{d.source}")
-        if d.document_id:
-            header_parts.append(f"doc:{d.document_id}")
-        if d.chunk_index is not None:
-            header_parts.append(f"chunk:{d.chunk_index}")
+        if doc.source:
+            header_parts.append(f"src:{doc.source}")
+        if doc.document_id:
+            header_parts.append(f"doc:{doc.document_id}")
+        if doc.chunk_index is not None:
+            header_parts.append(f"chunk:{doc.chunk_index}")
 
-        header = " ".join(header_parts) if header_parts else d.id
-        context_blocks.append(f"[{idx + 1}] {header}\n{d.content}")
+        header = " ".join(header_parts) if header_parts else doc.id
+        context_blocks.append(f"[{idx + 1}] {header}\n{doc.content}")
 
     context = "\n\n".join(context_blocks)
 
-    mermaid = gemini_generate_mermaid(query, context, gemini_api_key)
+    from app.services.content_generation.prompt_service import resolve_instruction
+    instruction = resolve_instruction(project_id or "", "mindmap")
+    mermaid = gemini_generate_mermaid(query, context, instruction)
 
     warning = (
         "Generated mindmap without retrieved embedding context (no matches returned)."
@@ -280,5 +234,5 @@ def generate_mindmap(
         "mermaid": mermaid,
         "retrievedCount": len(match_docs),
         "warning": warning,
-        "sources": [{"id": (d.document_id or d.id)} for d in match_docs],
+        "sources": [{"id": (doc.document_id or doc.id)} for doc in match_docs],
     }

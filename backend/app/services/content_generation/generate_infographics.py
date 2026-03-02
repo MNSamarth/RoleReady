@@ -45,10 +45,11 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
         logger.debug("Content length %d exceeds limit. Truncating to %d chars.", len(full_text), MAX_CHARS)
         full_text = full_text[:MAX_CHARS] + "...(truncated)"
     
+    from app.services.content_generation.prompt_service import resolve_instruction
+    instruction = resolve_instruction(project_id, "infographic_text")
+
     prompt_text = f"""
-    You are an expert technical content strategist.
-    Analyze the following project documentation and generate a structured outline for a technical infographic.
-    The goal is to clearly explain what the project is, what it does, and its technical architecture.
+    {instruction}
 
     Project Content:
     {full_text}

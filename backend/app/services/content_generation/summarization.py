@@ -1,155 +1,131 @@
-from typing import List, Dict, Any, Optional
-import requests
+import logging
 from datetime import datetime
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from typing import Any, Dict, List, Optional
+
+from app.core.gemini import generate_content_or_raise
 from app.core.supabase import get_service_role_client
 
-# Ollama configuration
-OLLAMA_MODEL = "llama3:latest"  # You can change this to any model your friend has installed
-OLLAMA_BASE_URL = "http://localhost:11434"  # Default Ollama URL
+logger = logging.getLogger(__name__)
+
+SUMMARY_MODEL = "gemini-2.0-flash"
+SUMMARY_TEMPERATURE = 0.2
+SUMMARY_MAX_OUTPUT_TOKENS = 1200
+MAX_SUMMARY_SOURCE_CHARS = 50000
+
 
 def fetch_embeddings_from_db(project_id: str) -> List[Dict[str, Any]]:
-    """
-    Fetch ALL embeddings for a specific project from Supabase.
-    
-    Args:
-        project_id: Project ID to filter embeddings (required)
-    
-    Returns:
-        List of all embedding records for the project
-    """
+    """Fetch all embeddings for a project."""
     supabase = get_service_role_client()
-    
-    query = supabase.schema("RoleReady").table("embedding").select("*").eq("project_id", project_id)
-    
     try:
-        response = query.execute()
-        return response.data if response.data else []
-    except Exception as e:
-        print(f"Error fetching embeddings: {e}")
+        response = (
+            supabase.schema("RoleReady")
+            .table("embedding")
+            .select("content,metadata")
+            .eq("project_id", project_id)
+            .execute()
+        )
+        return response.data or []
+    except Exception as exc:
+        logger.exception("Failed to fetch embeddings for project %s: %s", project_id, exc)
         return []
 
+
 def extract_text_from_embeddings(embeddings: List[Dict[str, Any]]) -> str:
-    """
-    Extract text content from embeddings metadata.
-    
-    Args:
-        embeddings: List of embedding records
-    
-    Returns:
-        Combined text from all embeddings
-    """
-    texts = []
-    
+    """Extract source text from embedding rows."""
+    texts: List[str] = []
+
     for emb in embeddings:
-        metadata = emb.get("metadata", {})
-        
-        # Try to extract text from various metadata fields
-        excerpt = metadata.get("excerpt", "")
-        content = metadata.get("content", "")
-        
-        text = excerpt or content
-        if text:
-            texts.append(text)
-    
+        metadata = emb.get("metadata") or {}
+
+        # Prefer the normalized content column; fallback to metadata payloads.
+        content = emb.get("content") or metadata.get("excerpt") or metadata.get("content") or ""
+        if isinstance(content, str):
+            normalized = content.strip()
+            if normalized:
+                texts.append(normalized)
+
     return "\n\n".join(texts)
 
-def generate_summary_with_ollama(text: str, project_id: str) -> str:
-    """
-    Generate an overall project summary using Ollama.
-    
-    Args:
-        text: Combined text from all project embeddings
-        project_id: The project ID being summarized
-    
-    Returns:
-        Generated project summary
-    """
-    if not text.strip():
+
+def _build_summary_prompt(project_id: str, source_text: str, instruction: str) -> str:
+    return "\n".join(
+        [
+            instruction,
+            "Return plain text only (no markdown code fences).",
+            "Structure the summary with these headings:",
+            "1) Project purpose",
+            "2) Core capabilities",
+            "3) Architecture and technologies",
+            "4) Risks and constraints",
+            "5) Suggested next steps",
+            "",
+            f"Project ID: {project_id}",
+            "",
+            "Source text:",
+            source_text,
+        ]
+    )
+
+
+def generate_summary_with_gemini(text: str, project_id: str) -> str:
+    """Generate project summary using Gemini via shared SDK client."""
+    source_text = text.strip()
+    if not source_text:
         return "No text available to summarize."
-    
-    prompt = f"""Please provide a comprehensive overall summary of this entire project. Analyze all the information provided and create a cohesive summary that captures:
-- The main purpose and goals of the project
-- Key features and functionalities
-- Technologies and approaches used
-- Important insights and takeaways
 
-Project Content:
-{text}
-
-Overall Project Summary:"""
-    
-    try:
-        # Call Ollama API directly
-        response = requests.post(
-            f"{OLLAMA_BASE_URL}/api/generate",
-            json={
-                "model": OLLAMA_MODEL,
-                "prompt": prompt,
-                "stream": False
-            },
-            timeout=300  # 5 minutes for large projects
+    if len(source_text) > MAX_SUMMARY_SOURCE_CHARS:
+        logger.info(
+            "Summary source text exceeds limit for project %s (%d chars). Truncating to %d chars.",
+            project_id,
+            len(source_text),
+            MAX_SUMMARY_SOURCE_CHARS,
         )
-        response.raise_for_status()
-        result = response.json()
-        return result.get("response", "No response generated.")
-    except requests.exceptions.ConnectionError:
-        return "Error: Cannot connect to Ollama. Make sure Ollama is running at http://localhost:11434"
-    except requests.exceptions.Timeout:
-        return "Error: Ollama request timed out after 5 minutes. The project may be too large."
-    except Exception as e:
-        return f"Error generating summary: {str(e)}"
+        source_text = source_text[:MAX_SUMMARY_SOURCE_CHARS] + "\n\n...(truncated)"
+
+    from app.services.content_generation.prompt_service import resolve_instruction
+    instruction = resolve_instruction(project_id, "summary")
+    prompt = _build_summary_prompt(project_id, source_text, instruction)
+
+    try:
+        return generate_content_or_raise(
+            prompt,
+            model=SUMMARY_MODEL,
+            temperature=SUMMARY_TEMPERATURE,
+            max_output_tokens=SUMMARY_MAX_OUTPUT_TOKENS,
+        )
+    except Exception as exc:
+        logger.exception("Failed to generate summary for project %s: %s", project_id, exc)
+        raise RuntimeError("AI summary generation failed") from exc
+
 
 def save_summary_to_db(project_id: str, summary: str) -> bool:
-    """
-    Save or update project summary in the database.
-    
-    Args:
-        project_id: Project ID
-        summary: Generated summary text
-    
-    Returns:
-        True if successful, False otherwise
-    """
+    """Upsert project summary in DB."""
     supabase = get_service_role_client()
-    
+
     try:
-        # Check if summary already exists
-        existing = supabase.schema("RoleReady").table("project_summary").select("*").eq("project_id", project_id).execute()
-        
-        if existing.data:
-            # Update existing summary
-            data = {
-                "content": summary,
-                "status": True if summary else False,
-                "updated_at": datetime.utcnow().isoformat()
-            }
-            response = supabase.schema("RoleReady").table("project_summary").update(data).eq("project_id", project_id).execute()
-        else:
-            # Insert new summary (created_at and updated_at will use DEFAULT values)
-            data = {
-                "project_id": project_id,
-                "content": summary,
-                "status": True if summary else False
-            }
-            response = supabase.schema("RoleReady").table("project_summary").insert(data).execute()
-        
-        print(f"Successfully saved summary to database for project_id: {project_id}")
+        payload = {
+            "project_id": project_id,
+            "content": summary,
+            "status": bool(summary),
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+
+        (
+            supabase.schema("RoleReady")
+            .table("project_summary")
+            .upsert(payload, on_conflict="project_id")
+            .execute()
+        )
+
+        logger.info("Saved summary for project %s", project_id)
         return True
-    except Exception as e:
-        print(f"Error saving summary to database: {e}")
-        import traceback
-        traceback.print_exc()
+    except Exception as exc:
+        logger.exception("Failed to save summary for project %s: %s", project_id, exc)
         return False
 
-def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Retrieve an existing summary from the database for a given project.
 
-    Returns:
-        Summary dict if found, None otherwise
-    """
+def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
+    """Retrieve an existing summary for the project."""
     supabase = get_service_role_client()
     try:
         resp = (
@@ -161,59 +137,25 @@ def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
             .execute()
         )
         return resp.data[0] if resp.data else None
-    except Exception as e:
-        print(f"Error retrieving summary: {e}")
+    except Exception as exc:
+        logger.exception("Failed to retrieve summary for project %s: %s", project_id, exc)
         return None
 
 
 def summarize_embeddings(project_id: str) -> Dict[str, Any]:
-    """
-    Generate overall project summary for ALL embeddings of a specific project and save to database.
-    
-    Args:
-        project_id: Project ID to summarize (required)
-    
-    Returns:
-        Dictionary containing overall project summary and metadata
-    """
-    # Fetch ALL embeddings for this project from database
+    """Generate summary for all embeddings in a project and persist it."""
     embeddings = fetch_embeddings_from_db(project_id)
-    
+
     if not embeddings:
         raise ValueError(f"No embeddings found for project_id: {project_id}")
-    
-    # Extract text from all project embeddings
+
     text = extract_text_from_embeddings(embeddings)
-    
-    # Generate overall project summary
-    summary = generate_summary_with_ollama(text, project_id)
-    
-    # Save summary to database
+    summary = generate_summary_with_gemini(text, project_id)
     save_success = save_summary_to_db(project_id, summary)
-    
+
     return {
         "summary": summary,
         "embeddings_count": len(embeddings),
         "project_id": project_id,
-        "saved_to_db": save_success
+        "saved_to_db": save_success,
     }
-
-
-# FastAPI Router
-router = APIRouter()
-
-class SummarizeRequest(BaseModel):
-    project_id: str
-
-@router.post("/generate")
-async def generate_summary(request: SummarizeRequest):
-    """
-    Generate a summary for all embeddings of a project and save to database.
-    """
-    try:
-        result = summarize_embeddings(request.project_id)
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))

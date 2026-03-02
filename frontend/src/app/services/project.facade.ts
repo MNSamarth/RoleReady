@@ -4,6 +4,11 @@ import { OrganizationFacade } from './organization.facade';
 import type { Project, CreateProjectPayload, UpdateProjectPayload } from '../domain/project.types';
 import { infraError, type ProjectError } from '../domain/project.errors';
 
+export interface CreateProjectResult {
+  readonly project: Project | null;
+  readonly error: ProjectError | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ProjectFacade {
   private readonly projectService = inject(ProjectService);
@@ -30,20 +35,21 @@ export class ProjectFacade {
     return null;
   }
 
-  async createProject(payload: CreateProjectPayload): Promise<ProjectError | null> {
+  async createProject(payload: CreateProjectPayload): Promise<CreateProjectResult> {
     this.isSaving.set(true);
     const { data, errorMessage } = await this.projectService.createProject(payload);
     this.isSaving.set(false);
 
     if (errorMessage) {
-      return infraError(errorMessage);
+      return { project: null, error: infraError(errorMessage) };
     }
 
     if (data) {
       this.projects.update((list) => [data, ...list]);
+      return { project: data, error: null };
     }
 
-    return null;
+    return { project: null, error: infraError('Project creation returned no data') };
   }
 
   async updateProject(

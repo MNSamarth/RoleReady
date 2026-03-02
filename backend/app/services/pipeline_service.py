@@ -15,11 +15,14 @@ from datetime import datetime
 from typing import Optional
 
 from app.core.supabase import get_service_role_client
-from app.services.data_ingestion.github_embeddings import process_github_repo
-from app.services.data_ingestion.document_embeddings import process_documents_for_project
-from app.services.content_generation.summarization import summarize_embeddings
 from app.services.content_generation.generate_infographics import generate_infographic
+from app.services.content_generation.infographic_service import upsert_infographic
 from app.services.content_generation.mindmap import generate_mindmap
+from app.services.content_generation.mindmap_service import upsert_mindmap
+from app.services.content_generation.summarization import summarize_embeddings
+from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
+from app.services.data_ingestion.document_embeddings import process_documents_for_project
+from app.services.data_ingestion.github_embeddings import process_github_repo
 
 logger = logging.getLogger(__name__)
 
@@ -108,13 +111,18 @@ def _run_ai_generation(project_id: str) -> bool:
 
     Returns ``True`` if at least one generation succeeded.
     """
-    any_success = False
+    summary_ok = False
+    infographic_ok = False
+    mindmap_ok = False
+    audio_ok = False
 
     # 1. Summarization – must run first because other services depend on it
     try:
         logger.info("Generating summary for project %s …", project_id)
-        summarize_embeddings(project_id=project_id)
-        any_success = True
+        summary_result = summarize_embeddings(project_id=project_id)
+        summary_ok = bool(summary_result.get("saved_to_db"))
+        if not summary_ok:
+            raise RuntimeError("Summary generation finished but was not persisted")
         logger.info("Summary generated for project %s", project_id)
     except Exception as exc:
         logger.error("Summarization failed for project %s: %s", project_id, exc)
@@ -122,9 +130,22 @@ def _run_ai_generation(project_id: str) -> bool:
     # 2. Infographic generation
     try:
         logger.info("Generating infographic for project %s …", project_id)
-        generate_infographic(project_id)
-        any_success = True
-        logger.info("Infographic generated for project %s", project_id)
+        infographic_result = generate_infographic(project_id)
+        if not infographic_result:
+            raise RuntimeError("Infographic generation returned no result")
+
+        infographic_text = infographic_result.get("text")
+        image_url = infographic_result.get("image_url")
+        if not infographic_text and not image_url:
+            raise RuntimeError("Infographic result had neither text nor image")
+
+        upsert_infographic(
+            project_id=project_id,
+            image_url=image_url,
+            infographic_text=infographic_text,
+        )
+        infographic_ok = True
+        logger.info("Infographic generated and saved for project %s", project_id)
     except Exception as exc:
         logger.error("Infographic generation failed for project %s: %s", project_id, exc)
 
@@ -133,25 +154,43 @@ def _run_ai_generation(project_id: str) -> bool:
         logger.info("Generating mindmap for project %s …", project_id)
         project = _get_project(project_id)
         query = (project or {}).get("title", "project overview")
-        generate_mindmap(
+        mindmap_result = generate_mindmap(
             query=query,
             project_id=project_id,
             require_context=False,
         )
-        any_success = True
-        logger.info("Mindmap generated for project %s", project_id)
+        mermaid = str(mindmap_result.get("mermaid", "")).strip()
+        if not mermaid:
+            raise RuntimeError("Mindmap result did not include mermaid content")
+
+        upsert_mindmap(
+            project_id=project_id,
+            mermaid=mermaid,
+            retrieved_count=int(mindmap_result.get("retrievedCount", 0)),
+            warning=mindmap_result.get("warning"),
+            sources=mindmap_result.get("sources") or [],
+        )
+        mindmap_ok = True
+        logger.info("Mindmap generated and saved for project %s", project_id)
     except Exception as exc:
         logger.error("Mindmap generation failed for project %s: %s", project_id, exc)
 
-    # 4. Audio generation (TTS) – placeholder for future integration
-    # When the TTS service is merged into dev, add the call here.
-    # try:
-    #     from app.services.tts import generate_speech
-    #     ...
-    # except Exception as exc:
-    #     logger.error("Audio generation failed for project %s: %s", project_id, exc)
+    # 4. Audio generation (TTS) – requires summary
+    if summary_ok:
+        try:
+            logger.info("Generating TTS audio for project %s …", project_id)
+            audio_result = generate_and_upload_audio(project_id)
+            upsert_audio(
+                project_id=project_id,
+                audio_url=audio_result.get("audio_url"),
+                script=audio_result.get("script"),
+            )
+            audio_ok = True
+            logger.info("TTS audio generated and saved for project %s", project_id)
+        except Exception as exc:
+            logger.error("Audio generation failed for project %s: %s", project_id, exc)
 
-    return any_success
+    return summary_ok and infographic_ok and mindmap_ok and audio_ok
 
 
 # ---------------------------------------------------------------------------

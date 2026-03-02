@@ -1,21 +1,23 @@
 import logging
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, HttpUrl
 from typing import List
 from uuid import UUID
 
 from app.core.auth import (
     CurrentUser,
-    check_member_of_organization,
-    get_project_organization_id,
+    authorize_project_admin,
 )
+from app.core.supabase import get_service_role_client
 from app.services.data_ingestion.document_embeddings import process_documents_for_project
 from app.services.data_ingestion.github_embeddings import process_github_repo
 from app.services.job_tracker import create_job, update_job_status
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+ALLOWED_GITHUB_HOSTS = {"github.com", "www.github.com"}
 
 
 class GithubIngestionRequest(BaseModel):
@@ -26,6 +28,37 @@ class GithubIngestionRequest(BaseModel):
 class DocumentIngestionRequest(BaseModel):
     project_id: UUID
     document_ids: List[UUID]
+
+
+def _validate_github_repo_url(repo_url: str) -> None:
+    parsed = urlparse(repo_url)
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_GITHUB_HOSTS:
+        raise HTTPException(status_code=400, detail="Only github.com repository URLs are allowed")
+
+
+def _validate_project_document_ids(project_id: str, document_ids: list[str]) -> None:
+    if not document_ids:
+        raise HTTPException(status_code=400, detail="document_ids must not be empty")
+
+    # service_role query is safe here because caller admin access was already validated.
+    client = get_service_role_client()
+    response = (
+        client.schema("RoleReady")
+        .table("document")
+        .select("id")
+        .eq("project_id", project_id)
+        .in_("id", document_ids)
+        .execute()
+    )
+    matched_ids = {row["id"] for row in response.data or []}
+    requested_ids = set(document_ids)
+    missing_ids = requested_ids - matched_ids
+    if missing_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Some document_ids do not belong to the specified project_id",
+        )
 
 
 def _run_github_ingestion(project_id: str, repo_url: str, job_id: str) -> None:
@@ -56,10 +89,10 @@ async def ingest_github_repo(
     background_tasks: BackgroundTasks,
     user: CurrentUser,
 ):
-    """Trigger GitHub ingestion in the background."""
+    """Trigger GitHub ingestion in the background. Admin role required."""
     project_id_str = str(request.project_id)
-    org_id = await get_project_organization_id(project_id_str)
-    await check_member_of_organization(user.user_id, org_id)
+    await authorize_project_admin(user, project_id_str)
+    _validate_github_repo_url(str(request.repo_url))
 
     job = create_job(project_id_str, user.user_id, "github_ingestion")
     background_tasks.add_task(
@@ -82,12 +115,12 @@ async def ingest_documents(
     background_tasks: BackgroundTasks,
     user: CurrentUser,
 ):
-    """Trigger ingestion for specific documents in the background."""
+    """Trigger ingestion for specific documents in the background. Admin role required."""
     project_id_str = str(request.project_id)
-    org_id = await get_project_organization_id(project_id_str)
-    await check_member_of_organization(user.user_id, org_id)
+    await authorize_project_admin(user, project_id_str)
 
     doc_ids_str = [str(uid) for uid in request.document_ids]
+    _validate_project_document_ids(project_id_str, doc_ids_str)
     job = create_job(project_id_str, user.user_id, "document_ingestion")
     background_tasks.add_task(
         _run_document_ingestion,

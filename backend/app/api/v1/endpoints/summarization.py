@@ -1,13 +1,20 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional
 from uuid import UUID
-from app.services.content_generation.summarization import summarize_embeddings, get_summary_from_db
+
+from app.core.auth import (
+    CurrentUser,
+    ProjectMemberAccess,
+    authorize_project_admin,
+)
+from app.services.content_generation.summarization import get_summary_from_db, summarize_embeddings
 
 router = APIRouter()
 
+
 class SummarizationRequest(BaseModel):
     project_id: UUID  # Required - must provide project_id
+
 
 class SummarizationResponse(BaseModel):
     summary: str
@@ -15,11 +22,13 @@ class SummarizationResponse(BaseModel):
     project_id: str
     saved_to_db: bool
 
+
 @router.post("/generate", response_model=SummarizationResponse)
-def generate_summary(request: SummarizationRequest):
+async def generate_summary(request: SummarizationRequest, user: CurrentUser):
     """
     Generate an overall project summary based on ALL embeddings for the given project.
     Fetches all embeddings with the specified project_id and creates one comprehensive summary.
+    Admin role required.
     
     Args:
         request: Contains required project_id
@@ -29,11 +38,12 @@ def generate_summary(request: SummarizationRequest):
     """
     try:
         project_id_str = str(request.project_id)
-        
+        await authorize_project_admin(user, project_id_str)
+
         result = summarize_embeddings(project_id=project_id_str)
-        
+
         return SummarizationResponse(**result)
-    
+
     except ValueError as e:
         raise HTTPException(
             status_code=404,
@@ -45,8 +55,9 @@ def generate_summary(request: SummarizationRequest):
             detail=f"Error generating summary: {str(e)}"
         )
 
+
 @router.get("/{project_id}")
-def get_existing_summary(project_id: UUID):
+async def get_existing_summary(access: ProjectMemberAccess):
     """
     Retrieve an existing summary from the database for a given project.
     
@@ -57,17 +68,16 @@ def get_existing_summary(project_id: UUID):
         Existing summary data if found
     """
     try:
-        project_id_str = str(project_id)
-        result = get_summary_from_db(project_id_str)
-        
+        result = get_summary_from_db(access.project_id)
+
         if not result:
             raise HTTPException(
                 status_code=404,
-                detail=f"No summary found for project_id: {project_id_str}"
+                detail=f"No summary found for project_id: {access.project_id}"
             )
-        
+
         return result
-    
+
     except HTTPException:
         raise
     except Exception as e:

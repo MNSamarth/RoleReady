@@ -7,8 +7,8 @@ python-dotenv
 psycopg2-binary
 langchain-ollama
 supabase
-requests
 google-genai
 pydantic
 pydantic-settings
 langchain-text-splitters
+openai

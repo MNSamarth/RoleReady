@@ -20,7 +20,7 @@ class ProjectCreate(BaseModel):
     """Schema for creating a new project"""
     title: str = Field(..., min_length=1, max_length=255, description="Name/title of the project")
     description: str = Field(..., min_length=1, description="Description of the project")
-    organization_id: Optional[UUID] = Field(None, description="Organization ID this project belongs to")
+    organization_id: UUID = Field(..., description="Organization ID this project belongs to")
     github_link: Optional[str] = Field(None, description="Optional GitHub repository link")
     jira_link: Optional[str] = Field(None, description="Optional Jira project link")
     confluence_link: Optional[str] = Field(None, description="Optional Confluence space link")

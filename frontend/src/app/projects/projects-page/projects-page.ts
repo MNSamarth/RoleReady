@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideCircleAlert,
@@ -227,6 +227,7 @@ import { OrganizationFacade } from '../../services/organization.facade';
 export class ProjectsPage implements OnInit {
   protected readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
+  private readonly router = inject(Router);
 
   protected readonly isAdmin = computed(() => this.orgFacade.isAdmin());
 
@@ -248,23 +249,26 @@ export class ProjectsPage implements OnInit {
     this.createError.set(null);
 
     const orgId = this.orgFacade.activeOrgId();
-    if (!orgId) return;
+    const orgSlug = this.orgFacade.activeOrgSlug();
+    if (!orgId || !orgSlug) return;
 
-    const error = await this.projectFacade.createProject({
+    const result = await this.projectFacade.createProject({
       projectName: this.projectName.trim(),
       projectDescription: this.projectDescription.trim(),
       organizationId: orgId,
       githubLink: this.githubLink.trim() || null,
     });
 
-    if (error) {
-      this.createError.set(error.message);
+    if (result.error) {
+      this.createError.set(result.error.message);
+      return;
+    }
+    if (!result.project) {
+      this.createError.set('Created project is missing from response');
       return;
     }
 
-    this.projectName = '';
-    this.projectDescription = '';
-    this.githubLink = '';
+    await this.router.navigate([`/${orgSlug}/projects/${result.project.id}`]);
   }
 
   protected async onDelete(event: Event, projectId: string): Promise<void> {

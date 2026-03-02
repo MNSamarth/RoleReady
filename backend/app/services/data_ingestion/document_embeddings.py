@@ -114,6 +114,9 @@ def prepare_embedding_rows_from_documents(docs_batch):
     return rows, doc_ids
 
 def process_documents_for_project(project_id=None, document_ids=None):
+    if document_ids and not project_id:
+        raise ValueError("project_id is required when document_ids are provided")
+
     # 1. Delete existing embeddings
     try:
         delete_q = supabase.schema("RoleReady").table("embedding").delete()
@@ -121,6 +124,8 @@ def process_documents_for_project(project_id=None, document_ids=None):
             # Delete only for specific docs
             logger.info("Deleting embeddings for %d documents...", len(document_ids))
             delete_q = delete_q.in_("document_id", document_ids)
+            if project_id:
+                delete_q = delete_q.eq("project_id", project_id)
         elif project_id:
             # Delete all 'uploads' for project
             logger.info("Deleting all 'uploads' embeddings for project %s...", project_id)
