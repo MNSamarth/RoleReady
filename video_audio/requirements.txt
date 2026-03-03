@@ -1,9 +1,0 @@
-# Core dependencies for video_audio/video_presentation.py
-edge-tts
-moviepy
-pypdf
-pillow
-google-genai
-
-# Optional (only if using --pdf-page-backgrounds)
-# pymupdf
