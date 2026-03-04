@@ -50,10 +50,13 @@ router = APIRouter()
 def _update_project_status_direct(project_id: str, status: str) -> None:
     """Update project status without importing the full pipeline module."""
     client = get_service_role_client()
-    client.schema("RoleReady").table("project").update({
-        "status": status,
-        "updated_at": datetime.utcnow().isoformat(),
-    }).eq("id", project_id).execute()
+    try:
+        client.schema("RoleReady").table("project").update({
+            "status": status,
+            "updated_at": datetime.utcnow().isoformat(),
+        }).eq("id", project_id).execute()
+    except Exception:
+        logger.exception("Failed to update project %s status to %s", project_id, status)
 
 
 def generate_project_id() -> str:
@@ -167,13 +170,17 @@ async def create_project(
                     job_id=gh_job["id"],
                     job_type="github_ingestion",
                     project_id=project_id,
-                    params={"repo_url": project.github_link},
+                    params={
+                        "repo_url": project.github_link,
+                        "run_full_pipeline": True,
+                    },
                 )
                 github_job_enqueued = True
             except Exception as e:
                 logger.exception("Failed to enqueue github_ingestion for project %s", project_id)
                 update_job_status(gh_job["id"], "failed", error_message=str(e))
-        # Pipeline status updates are handled by the worker via job_tracker.
+                _update_project_status_direct(project_id, "failed")
+        # Pipeline status updates are handled by the worker-run pipeline orchestration.
         if github_job_enqueued:
             _update_project_status_direct(project_id, "ingesting")
     else:

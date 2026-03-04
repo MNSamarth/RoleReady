@@ -149,7 +149,7 @@ import { isProjectStatus } from '../../domain/project.types';
 
       <!-- Pipeline Progress Bar -->
       @if (project(); as proj) {
-        @if (isPipelineRunning(proj.status)) {
+        @if (isPipelineRunning(proj.status, !!proj.githubLink)) {
           <section hlmCard>
             <div hlmCardContent class="py-4">
               <div class="flex items-center gap-3">
@@ -640,11 +640,11 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     // until the first fresh asset fetch resolves.
     const cached = this.project();
     if (cached) {
-      if (!this.isPipelineRunning(cached.status)) {
+      if (!this.isPipelineRunning(cached.status, !!cached.githubLink)) {
         this.isAssetBootstrapLoading.set(true);
       }
       this.isLoading.set(false);
-      if (this.isPipelineRunning(cached.status)) {
+      if (this.isPipelineRunning(cached.status, !!cached.githubLink)) {
         this.subscribeToProjectChanges(cached.id);
       }
     }
@@ -692,7 +692,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
           // Merge the updated status into the project facade's local list
           await this.projectFacade.refreshProject(projectId);
 
-          if (!this.isPipelineRunning(rawStatus)) {
+          if (!this.isPipelineRunning(rawStatus, !!this.project()?.githubLink)) {
             this.unsubscribeProjectChannel();
             const proj = this.project();
             if (proj) {
@@ -711,8 +711,8 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     }
   }
 
-  private async syncProjectUi(project: { id: string; status: string }): Promise<void> {
-    if (!this.isPipelineRunning(project.status)) {
+  private async syncProjectUi(project: { id: string; status: string; githubLink?: string | null }): Promise<void> {
+    if (!this.isPipelineRunning(project.status, !!project.githubLink)) {
       this.infographicError.set(null);
       this.mindmapError.set(null);
       this.audioError.set(null);
@@ -746,7 +746,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.isPipelineRunning(project.status)) {
+    if (this.isPipelineRunning(project.status, !!project.githubLink)) {
       this.isAssetBootstrapLoading.set(false);
       this.subscribeToProjectChanges(project.id);
     }
@@ -844,8 +844,11 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
 
   // -- Status helpers --
 
-  protected isPipelineRunning(status: string): boolean {
-    return ['created', 'ingesting', 'ingestion_completed', 'generating_assets'].includes(status);
+  protected isPipelineRunning(status: string, hasGithubSource = false): boolean {
+    if (status === 'created') {
+      return hasGithubSource;
+    }
+    return ['ingesting', 'ingestion_completed', 'generating_assets'].includes(status);
   }
 
   protected pipelineMessage(status: string): string {

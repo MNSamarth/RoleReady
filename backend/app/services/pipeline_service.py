@@ -168,9 +168,42 @@ def _run_ai_generation(project_id: str) -> bool:
 # Public entry point – called from the project endpoint as a background task
 # ---------------------------------------------------------------------------
 
-def run_project_pipeline(project_id: str) -> None:
+def _has_data_sources(project: dict, github_link_override: Optional[str] = None) -> bool:
+    """Return True when the project has at least one data source to ingest."""
+    github_link = github_link_override if github_link_override is not None else project.get("github_link")
+    if github_link:
+        return True
+
+    # Check whether any documents have been uploaded for this project
+    client = get_service_role_client()
+    resp = (
+        client.schema("RoleReady")
+        .table("document")
+        .select("id")
+        .eq("project_id", project["id"])
+        .limit(1)
+        .execute()
+    )
+    if resp.data:
+        return True
+
+    return False
+
+
+def run_project_pipeline(project_id: str, github_link_override: Optional[str] = None) -> None:
     """
     Full background pipeline executed after a project is created.
+
+    The pipeline only runs when the project has at least one data source
+    (GitHub link or uploaded documents).  If nothing is configured the
+    project stays in ``created`` status so the user can add resources
+    and trigger the pipeline later.
+
+    Args:
+        project_id: Target project ID.
+        github_link_override: Optional immutable repo URL from queued job payload.
+            When provided, this value is used for GitHub ingestion instead of
+            re-reading ``project.github_link`` from the database.
 
     Status transitions:
         created → ingesting → ingestion_completed → generating_assets → completed
@@ -184,7 +217,26 @@ def run_project_pipeline(project_id: str) -> None:
         logger.error("Pipeline aborted – project %s not found", project_id)
         return
 
-    github_link = project.get("github_link")
+    # ── Guard: only proceed when there is something to ingest ──────────
+    try:
+        has_data_sources = _has_data_sources(project, github_link_override=github_link_override)
+    except Exception:
+        logger.exception(
+            "Failed to evaluate data sources for project %s. Marking pipeline as failed.",
+            project_id,
+        )
+        _update_project_status(project_id, "failed")
+        return
+
+    if not has_data_sources:
+        logger.info(
+            "No data sources configured for project %s – "
+            "pipeline will not run. Project stays in 'created' status.",
+            project_id,
+        )
+        return
+
+    github_link = github_link_override if github_link_override is not None else project.get("github_link")
 
     # ── Step 1: Data Ingestion ──────────────────────────────────────────
     _update_project_status(project_id, "ingesting")
@@ -192,16 +244,9 @@ def run_project_pipeline(project_id: str) -> None:
     ingestion_ok = _run_ingestion(project_id, github_link)
 
     if not ingestion_ok:
-        # If there was nothing to ingest at all (no github link AND no docs),
-        # we still allow proceeding – the project simply has no embeddings yet.
-        # But if sources existed and ALL failed, mark as failed.
-        has_sources = bool(github_link)
-        if has_sources:
-            logger.warning("All ingestion sources failed for project %s – marking failed", project_id)
-            _update_project_status(project_id, "failed")
-            return
-        else:
-            logger.info("No ingestion sources configured for project %s – skipping to AI generation", project_id)
+        logger.warning("All ingestion sources failed for project %s – marking failed", project_id)
+        _update_project_status(project_id, "failed")
+        return
 
     _update_project_status(project_id, "ingestion_completed")
 
