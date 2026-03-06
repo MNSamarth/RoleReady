@@ -107,6 +107,14 @@ The app will be available at `http://localhost:4200`.
 | Route | Auth | Description |
 |-------|------|-------------|
 | `GET /health` | No | Health check |
+| `POST /api/v1/projects/` | Yes | Create project + trigger pipeline |
+| `GET /api/v1/projects/` | Yes | List projects for organization |
+| `GET /api/v1/projects/{project_id}` | Yes | Get single project |
+| `PUT /api/v1/projects/{project_id}` | Yes | Update project |
+| `DELETE /api/v1/projects/{project_id}` | Yes | Delete project |
+| `POST /api/v1/projects/{project_id}/documents` | Yes | Upload single document |
+| `POST /api/v1/projects/{project_id}/documents/bulk` | Yes | Upload multiple documents |
+| `GET /api/v1/projects/{project_id}/documents` | Yes | List documents for project |
 | `POST /api/v1/ingestion/github` | Yes | Trigger GitHub repo ingestion |
 | `POST /api/v1/ingestion/documents` | Yes | Trigger document ingestion |
 | `GET /api/v1/infographics/{project_id}` | Yes | Get infographic for project |
