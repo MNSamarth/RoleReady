@@ -15,6 +15,7 @@ import {
   lucideArrowLeft,
   lucideBadgeCheck,
   lucideCircleAlert,
+  lucideDownload,
   lucideExternalLink,
   lucideSettings,
   lucideX,
@@ -37,6 +38,7 @@ import { AudioFacade } from '../../services/audio.facade';
 import { JobRealtimeService } from '../../services/job-realtime.service';
 import { getSupabaseClientState } from '../../lib/supabase.client';
 import { isProjectStatus } from '../../domain/project.types';
+import { ExportService } from '../../services/export.service';
 
 @Component({
   selector: 'app-project-detail-page',
@@ -58,6 +60,7 @@ import { isProjectStatus } from '../../domain/project.types';
       lucideArrowLeft,
       lucideBadgeCheck,
       lucideCircleAlert,
+      lucideDownload,
       lucideExternalLink,
       lucideSettings,
       lucideX,
@@ -217,6 +220,19 @@ import { isProjectStatus } from '../../domain/project.types';
                 <h2 hlmCardTitle>Infographic</h2>
                 <p hlmCardDescription>AI-generated visual summary of this project.</p>
               </div>
+              @if (infographicFacade.infographic()?.imageUrl) {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="isExportingInfographic()"
+                  (click)="exportInfographic()"
+                  aria-label="Download infographic"
+                >
+                  <ng-icon name="lucideDownload" />
+                  {{ isExportingInfographic() ? 'Downloading...' : 'Download PNG' }}
+                </button>
+              }
             </div>
           </div>
           <div hlmCardContent>
@@ -337,6 +353,18 @@ import { isProjectStatus } from '../../domain/project.types';
                 <h2 hlmCardTitle>Mindmap</h2>
                 <p hlmCardDescription>AI-generated Mermaid mindmap of this project.</p>
               </div>
+              @if (mindmapFacade.svg()) {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  (click)="exportMindmap()"
+                  aria-label="Download mindmap"
+                >
+                  <ng-icon name="lucideDownload" />
+                  Download SVG
+                </button>
+              }
             </div>
           </div>
           <div hlmCardContent>
@@ -364,6 +392,7 @@ import { isProjectStatus } from '../../domain/project.types';
               }
               <div [class.opacity-50]="mindmapFacade.isGenerating()" [class.pointer-events-none]="mindmapFacade.isGenerating()" class="transition-opacity">
                 <div
+                  id="mindmap-svg-container"
                   class="relative h-[28rem] overflow-hidden rounded-md border bg-background touch-none"
                   [class.cursor-grab]="!mindmapIsPanning()"
                   [class.cursor-grabbing]="mindmapIsPanning()"
@@ -434,6 +463,19 @@ import { isProjectStatus } from '../../domain/project.types';
                 <h2 hlmCardTitle>Audio</h2>
                 <p hlmCardDescription>AI-generated audio overview of this project.</p>
               </div>
+              @if (audioFacade.audio()?.audioUrl) {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="isExportingAudio()"
+                  (click)="exportAudio()"
+                  aria-label="Download audio"
+                >
+                  <ng-icon name="lucideDownload" />
+                  {{ isExportingAudio() ? 'Downloading...' : 'Download ' + (audioFacade.audio()?.format?.toUpperCase() ?? 'Audio') }}
+                </button>
+              }
             </div>
           </div>
           <div hlmCardContent>
@@ -563,6 +605,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly infographicFacade = inject(InfographicFacade);
   protected readonly mindmapFacade = inject(MindmapFacade);
   protected readonly audioFacade = inject(AudioFacade);
+  private readonly exportService = inject(ExportService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly markdown = new Marked({ gfm: true, breaks: true });
@@ -579,6 +622,8 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly infographicError = signal<string | null>(null);
   protected readonly mindmapError = signal<string | null>(null);
   protected readonly audioError = signal<string | null>(null);
+  protected readonly isExportingInfographic = signal(false);
+  protected readonly isExportingAudio = signal(false);
   protected readonly mindmapScale = signal(1);
   protected readonly mindmapOffsetX = signal(0);
   protected readonly mindmapOffsetY = signal(0);
@@ -905,6 +950,57 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       pcm: 'audio/L16',
     };
     return types[format] ?? 'audio/mpeg';
+  }
+
+  // -- Export methods --
+
+  protected async exportInfographic(): Promise<void> {
+    const imageUrl = this.infographicFacade.infographic()?.imageUrl;
+    if (!imageUrl) return;
+
+    const projectName = this.project()?.projectName ?? 'project';
+    const filename = `${this.slugify(projectName)}-infographic.png`;
+
+    this.isExportingInfographic.set(true);
+    try {
+      await this.exportService.downloadFromUrl(imageUrl, filename);
+    } catch (error) {
+      console.error('[ProjectDetailPage] Failed to export infographic:', error);
+    } finally {
+      this.isExportingInfographic.set(false);
+    }
+  }
+
+  protected exportMindmap(): void {
+    const projectName = this.project()?.projectName ?? 'project';
+    const filename = `${this.slugify(projectName)}-mindmap.svg`;
+    try {
+      this.exportService.downloadSvgFromDom('#mindmap-svg-container', filename);
+    } catch (error) {
+      console.error('[ProjectDetailPage] Failed to export mindmap:', error);
+    }
+  }
+
+  protected async exportAudio(): Promise<void> {
+    const audio = this.audioFacade.audio();
+    if (!audio?.audioUrl) return;
+
+    const projectName = this.project()?.projectName ?? 'project';
+    const ext = audio.format ?? 'mp3';
+    const filename = `${this.slugify(projectName)}-audio.${ext}`;
+
+    this.isExportingAudio.set(true);
+    try {
+      await this.exportService.downloadFromUrl(audio.audioUrl, filename);
+    } catch (error) {
+      console.error('[ProjectDetailPage] Failed to export audio:', error);
+    } finally {
+      this.isExportingAudio.set(false);
+    }
+  }
+
+  private slugify(name: string): string {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
   protected formatDate(iso: string): string {
