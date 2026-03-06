@@ -112,6 +112,8 @@ The app will be available at `http://localhost:4200`.
 | `GET /api/v1/infographics/{project_id}` | Yes | Get infographic for project |
 | `POST /api/v1/infographics/generate` | Yes | Generate infographic (admin) |
 | `GET /api/v1/jobs/{project_id}` | Yes | List jobs for project |
+| `POST /api/v1/summarization/generate` | Yes | Generate project summary from embeddings |
+| `GET /api/v1/summarization/{project_id}` | Yes | Retrieve existing project summary |
 
 All authenticated endpoints require: `Authorization: Bearer <supabase-access-token>`
 
