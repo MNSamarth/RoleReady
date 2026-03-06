@@ -116,7 +116,9 @@ The app will be available at `http://localhost:4200`.
 | `POST /api/v1/projects/{project_id}/documents/bulk` | Yes | Upload multiple documents |
 | `GET /api/v1/projects/{project_id}/documents` | Yes | List documents for project |
 | `POST /api/v1/ingestion/github` | Yes | Trigger GitHub repo ingestion |
-| `POST /api/v1/ingestion/documents` | Yes | Trigger document ingestion |
+| `POST /api/v1/ingestion/documents` | Yes | Trigger Document ingestion |
+| `POST /api/v1/ingestion/jira` | Yes | Trigger Jira ingestion |
+| `POST /api/v1/ingestion/confluence` | Yes | Trigger Confluence ingestion |
 | `GET /api/v1/infographics/{project_id}` | Yes | Get infographic for project |
 | `POST /api/v1/infographics/generate` | Yes | Generate infographic (admin) |
 | `GET /api/v1/jobs/{project_id}` | Yes | List jobs for project |
