@@ -122,8 +122,16 @@ The app will be available at `http://localhost:4200`.
 | `GET /api/v1/infographics/{project_id}` | Yes | Get infographic for project |
 | `POST /api/v1/infographics/generate` | Yes | Generate infographic (admin) |
 | `GET /api/v1/jobs/{project_id}` | Yes | List jobs for project |
+| `GET /api/v1/mindmap/{project_id}` | Yes | Get mindmap for project |
+| `POST /api/v1/mindmap/generate` | Yes | Generate mindmap (admin) |
+| `GET /api/v1/prompts/defaults` | Yes | Get default prompts |
+| `GET /api/v1/prompts/{project_id}` | Yes | Get prompts for project |
+| `PUT /api/v1/prompts/` | Yes | Create or update prompt (admin) |
+| `DELETE /api/v1/prompts/{project_id}/{prompt_type}` | Yes | Delete prompt override (admin) |
 | `POST /api/v1/summarization/generate` | Yes | Generate project summary from embeddings |
 | `GET /api/v1/summarization/{project_id}` | Yes | Retrieve existing project summary |
+| `GET /api/v1/tts/{project_id}` | Yes | Get audio for project |
+| `POST /api/v1/tts/generate` | Yes | Generate TTS audio (admin) |
 
 All authenticated endpoints require: `Authorization: Bearer <supabase-access-token>`
 
