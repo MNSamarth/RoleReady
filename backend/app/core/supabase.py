@@ -4,12 +4,7 @@ from app.core.config import get_settings
 
 _settings = get_settings()
 
-supabase_client: Client = create_client(_settings.supabase_url, _settings.supabase_publishable_key)
-
 _service_role_client: Client | None = None
-
-def get_supabase_client() -> Client:
-    return supabase_client
 
 def get_service_role_client() -> Client:
     """Return a Supabase client authenticated with the secret key (bypasses RLS)."""

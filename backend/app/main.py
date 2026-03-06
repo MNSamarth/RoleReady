@@ -31,6 +31,7 @@ app.include_router(public_router)
 app.include_router(v1_router)
 
 
+
 @app.exception_handler(ValidationError)
 async def validation_error_handler(request: Request, exc: ValidationError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})

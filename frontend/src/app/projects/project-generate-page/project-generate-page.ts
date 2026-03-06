@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   OnInit,
   signal,
@@ -14,8 +15,11 @@ import {
   lucideAudioLines,
   lucideCheck,
   lucideCircleAlert,
+  lucideGitBranch,
   lucideGithub,
   lucideImage,
+  lucidePenLine,
+  lucideRotateCcw,
 } from '@ng-icons/lucide';
 import { BrnCheckboxImports } from '@spartan-ng/brain/checkbox';
 import { BrnRadioGroupImports } from '@spartan-ng/brain/radio-group';
@@ -29,9 +33,14 @@ import { HlmSpinnerImports } from '@app/ui/spinner';
 import { ProjectFacade } from '../../services/project.facade';
 import { OrganizationFacade } from '../../services/organization.facade';
 import { InfographicFacade } from '../../services/infographic.facade';
+import { MindmapFacade } from '../../services/mindmap.facade';
+import { AudioFacade } from '../../services/audio.facade';
+import { JobRealtimeService } from '../../services/job-realtime.service';
+import { PromptFacade } from '../../services/prompt.facade';
+import { OUTPUT_TO_PROMPT_TYPE, type PromptType } from '../../domain/prompt.types';
 
 type SourceKey = 'github' | 'jira' | 'confluence';
-type OutputType = 'infographic' | 'audio';
+type OutputType = 'infographic' | 'mindmap' | 'audio';
 
 interface SourceOption {
   readonly key: SourceKey;
@@ -42,8 +51,13 @@ interface SourceOption {
 
 const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[] = [
   { key: 'infographic', label: 'Infographic', icon: 'lucideImage' },
+  { key: 'mindmap', label: 'Mindmap', icon: 'lucideGitBranch' },
   { key: 'audio', label: 'Audio', icon: 'lucideAudioLines' },
 ];
+
+// TODO: Remove this temporary confirmation once dedicated billing keys are configured per environment.
+const TEMP_BILLING_CONFIRMATION_MESSAGE =
+  "Billing may use Daisuke's OpenAI key and Ryuya's Gemini key. Generate anyway?";
 
 @Component({
   selector: 'app-project-generate-page',
@@ -62,14 +76,21 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
     HlmSpinnerImports,
   ],
   providers: [
+    JobRealtimeService,
     InfographicFacade,
+    MindmapFacade,
+    AudioFacade,
+    PromptFacade,
     provideIcons({
       lucideArrowLeft,
       lucideAudioLines,
       lucideCheck,
       lucideCircleAlert,
+      lucideGitBranch,
       lucideGithub,
       lucideImage,
+      lucidePenLine,
+      lucideRotateCcw,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -187,6 +208,73 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
             </section>
           </fieldset>
 
+          <!-- Prompt Instructions -->
+          @if (activePromptType()) {
+            <fieldset>
+              <section hlmCard>
+                <div hlmCardHeader>
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                      <ng-icon name="lucidePenLine" class="text-base" />
+                      <h2 hlmCardTitle>
+                        Prompt Instructions
+                        @if (isPromptCustomized()) {
+                          <span class="ml-2 text-xs font-normal text-primary">(Customized)</span>
+                        }
+                      </h2>
+                    </div>
+                    @if (isPromptCustomized()) {
+                      <button
+                        hlmBtn
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        (click)="onResetPrompt()"
+                      >
+                        <ng-icon name="lucideRotateCcw" class="mr-1" />
+                        Reset to default
+                      </button>
+                    }
+                  </div>
+                  <p hlmCardDescription>
+                    Customize the AI instruction for this generation type.
+                    Format rules and template variables are preserved automatically.
+                  </p>
+                </div>
+                <div hlmCardContent class="space-y-4">
+                  <textarea
+                    class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 min-h-[120px] resize-y font-mono"
+                    [value]="editingInstruction()"
+                    (input)="onInstructionInput($event)"
+                    placeholder="Enter custom instruction..."
+                  ></textarea>
+                  @if (promptSaveError()) {
+                    <p class="text-sm text-destructive">{{ promptSaveError() }}</p>
+                  }
+                  @if (promptDirty()) {
+                    <div class="flex items-center gap-2">
+                      <button
+                        hlmBtn
+                        size="sm"
+                        type="button"
+                        [disabled]="promptFacade.isSaving()"
+                        (click)="onSavePrompt()"
+                      >
+                        @if (promptFacade.isSaving()) {
+                          <hlm-spinner class="text-sm" />
+                          Saving...
+                        } @else {
+                          Save prompt
+                        }
+                      </button>
+                      <span class="text-xs text-muted-foreground">Unsaved changes</span>
+                    </div>
+                  }
+                </div>
+              </section>
+            </fieldset>
+          }
+
           <!-- Submit -->
           @if (submitError()) {
             <div hlmAlert variant="destructive">
@@ -216,6 +304,9 @@ export class ProjectGeneratePage implements OnInit {
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   private readonly infographicFacade = inject(InfographicFacade);
+  private readonly mindmapFacade = inject(MindmapFacade);
+  private readonly audioFacade = inject(AudioFacade);
+  protected readonly promptFacade = inject(PromptFacade);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -226,6 +317,29 @@ export class ProjectGeneratePage implements OnInit {
 
   protected readonly selectedSources = signal<ReadonlySet<SourceKey>>(new Set());
   protected readonly selectedOutputType = signal<OutputType | null>(null);
+
+  protected readonly editingInstruction = signal<string>('');
+  protected readonly promptDirty = signal(false);
+  protected readonly promptSaveError = signal<string | null>(null);
+
+  protected readonly activePromptType = computed<PromptType | null>(() => {
+    const output = this.selectedOutputType();
+    return output ? OUTPUT_TO_PROMPT_TYPE[output] ?? null : null;
+  });
+
+  protected readonly isPromptCustomized = computed(() => {
+    const pt = this.activePromptType();
+    return pt ? this.promptFacade.isCustomized(pt) : false;
+  });
+
+  private readonly syncInstructionEffect = effect(() => {
+    const pt = this.activePromptType();
+    if (pt) {
+      this.editingInstruction.set(this.promptFacade.resolveInstruction(pt));
+      this.promptDirty.set(false);
+      this.promptSaveError.set(null);
+    }
+  });
 
   protected readonly project = computed(() => {
     const projectId = this.route.snapshot.paramMap.get('projectId');
@@ -272,18 +386,12 @@ export class ProjectGeneratePage implements OnInit {
     this.availableSources().some((s) => s.configured),
   );
 
-  /** Only github + infographic is wired up to the backend today. */
   protected readonly isSupportedCombination = computed(() => {
     const sources = this.selectedSources();
     const output = this.selectedOutputType();
     if (sources.size === 0 || output === null) return false;
 
-    // TODO: Enable when jira + infographic backend is ready
-    // TODO: Enable when confluence + infographic backend is ready
-    // TODO: Enable when github + audio backend is ready
-    // TODO: Enable when jira + audio backend is ready
-    // TODO: Enable when confluence + audio backend is ready
-    return sources.has('github') && output === 'infographic';
+    return output === 'infographic' || output === 'mindmap' || output === 'audio';
   });
 
   protected readonly canGenerate = computed(
@@ -291,11 +399,19 @@ export class ProjectGeneratePage implements OnInit {
   );
 
   async ngOnInit(): Promise<void> {
-    const error = await this.projectFacade.loadProjects();
+    const projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
+
+    const [projectError, promptError] = await Promise.all([
+      this.projectFacade.loadProjects(),
+      this.promptFacade.loadPrompts(projectId),
+    ]);
     this.isLoading.set(false);
 
-    if (error) {
-      console.error('[ProjectGeneratePage] loadProjects failed:', error);
+    if (projectError) {
+      console.error('[ProjectGeneratePage] loadProjects failed:', projectError);
+    }
+    if (promptError) {
+      console.error('[ProjectGeneratePage] loadPrompts failed:', promptError);
     }
   }
 
@@ -314,33 +430,82 @@ export class ProjectGeneratePage implements OnInit {
   protected async onSubmit(): Promise<void> {
     const proj = this.project();
     if (!proj || !this.canGenerate()) return;
+    if (!window.confirm(TEMP_BILLING_CONFIRMATION_MESSAGE)) return;
 
     this.submitError.set(null);
     this.isSubmitting.set(true);
 
-    const sources = this.selectedSources();
     const output = this.selectedOutputType();
 
-    // TODO: Route to the correct facade/service based on source × output combination.
-    //       Currently only github + infographic is supported.
-    if (sources.has('github') && output === 'infographic') {
-      const error = await this.infographicFacade.generateInfographic(proj.id);
-      this.isSubmitting.set(false);
+    let error: { message: string } | null = null;
 
-      if (error) {
-        this.submitError.set(error.message);
-        return;
-      }
+    if (output === 'infographic') {
+      error = await this.infographicFacade.generateInfographic(proj.id);
+    } else if (output === 'mindmap') {
+      const queryBase = proj.projectDescription?.trim()
+        ? `${proj.projectName}: ${proj.projectDescription}`
+        : proj.projectName;
+      error = await this.mindmapFacade.generateMindmap(proj.id, queryBase);
+    } else if (output === 'audio') {
+      error = await this.audioFacade.generateAudio(proj.id);
+    }
 
-      await this.router.navigate([this.backLink()]);
+    this.isSubmitting.set(false);
+
+    if (error) {
+      this.submitError.set(error.message);
       return;
     }
 
-    // TODO: Handle github + audio
-    // TODO: Handle jira + infographic
-    // TODO: Handle jira + audio
-    // TODO: Handle confluence + infographic
-    // TODO: Handle confluence + audio
-    this.isSubmitting.set(false);
+    // Navigate with generating hint so the detail page shows the regen UI
+    // even if the worker completes the job before checkForActiveJob runs.
+    await this.router.navigate([this.backLink()], {
+      queryParams: { generating: output },
+    });
+  }
+
+  protected onInstructionInput(event: Event): void {
+    const value = (event.target as HTMLTextAreaElement).value;
+    this.editingInstruction.set(value);
+    this.promptDirty.set(true);
+    this.promptSaveError.set(null);
+  }
+
+  protected async onSavePrompt(): Promise<void> {
+    const pt = this.activePromptType();
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    if (!pt || !projectId) return;
+
+    const error = await this.promptFacade.savePrompt(
+      projectId,
+      pt,
+      this.editingInstruction(),
+    );
+
+    if (error) {
+      this.promptSaveError.set(error.message);
+      return;
+    }
+
+    this.promptDirty.set(false);
+  }
+
+  protected async onResetPrompt(): Promise<void> {
+    const pt = this.activePromptType();
+    const projectId = this.route.snapshot.paramMap.get('projectId');
+    if (!pt || !projectId) return;
+
+    const error = await this.promptFacade.resetPrompt(projectId, pt);
+
+    if (error) {
+      this.promptSaveError.set(error.message);
+      return;
+    }
+
+    const defaultInstruction =
+      this.promptFacade.defaults().find((d) => d.promptType === pt)?.instruction ?? '';
+    this.editingInstruction.set(defaultInstruction);
+    this.promptDirty.set(false);
+    this.promptSaveError.set(null);
   }
 }

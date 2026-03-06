@@ -1,4 +1,5 @@
 import logging
+from typing import Optional
 
 from google import genai
 
@@ -26,19 +27,85 @@ def _get_client() -> genai.Client:
 # Using the stable model from the new SDK documentation or standard list
 MODEL_NAME = "gemini-2.0-flash"
 
+def generate_content_or_raise(
+    prompt: str,
+    *,
+    model: str = MODEL_NAME,
+    temperature: Optional[float] = None,
+    max_output_tokens: Optional[int] = None,
+    system_instruction: Optional[str] = None,
+) -> str:
+    """Generate text with Gemini and raise on empty/error response."""
+    config_kwargs = {}
+    if temperature is not None:
+        config_kwargs["temperature"] = temperature
+    if max_output_tokens is not None:
+        config_kwargs["max_output_tokens"] = max_output_tokens
+    if system_instruction is not None:
+        config_kwargs["system_instruction"] = system_instruction
+
+    config = (
+        genai.types.GenerateContentConfig(**config_kwargs)
+        if config_kwargs
+        else None
+    )
+    response = _get_client().models.generate_content(
+        model=model,
+        contents=prompt,
+        config=config,
+    )
+    text = (response.text or "").strip()
+    if not text:
+        raise RuntimeError(f"Gemini returned empty content for model {model}")
+    return text
+
 def generate_content(prompt: str) -> str:
     """
     Generates content using the google-genai SDK.
     """
     try:
-        response = _get_client().models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt
-        )
-        return response.text
+        return generate_content_or_raise(prompt)
     except Exception as e:
         logger.error("Error generating content with Gemini (%s): %s", MODEL_NAME, e)
         return ""
+
+def embed_text_or_raise(
+    text: str,
+    *,
+    model: str,
+    output_dimensionality: Optional[int] = None,
+    task_type: Optional[str] = None,
+) -> list[float]:
+    """Embed text with Gemini and raise when embedding is unavailable."""
+    if not text.strip():
+        raise RuntimeError("Text for embedding is empty")
+    if not model:
+        raise RuntimeError("Embedding model is not configured")
+
+    config_kwargs = {}
+    if task_type is not None:
+        config_kwargs["task_type"] = task_type
+    if output_dimensionality is not None:
+        config_kwargs["output_dimensionality"] = output_dimensionality
+    config = (
+        genai.types.EmbedContentConfig(**config_kwargs)
+        if config_kwargs
+        else None
+    )
+
+    response = _get_client().models.embed_content(
+        model=model,
+        contents=text,
+        config=config,
+    )
+    embeddings = response.embeddings or []
+    if not embeddings:
+        raise RuntimeError(f"Gemini returned no embeddings for model {model}")
+
+    values = embeddings[0].values or []
+    if not values:
+        raise RuntimeError(f"Gemini returned empty embedding vector for model {model}")
+    return [float(v) for v in values]
 
 def count_tokens(prompt: str) -> int:
     """

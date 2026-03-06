@@ -45,6 +45,7 @@ Thumbs.db
 
 # Supabase
 supabase/.temp/
+supabase/.branches/
 
 # AI agent files
 .claude/

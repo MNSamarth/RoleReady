@@ -8,7 +8,18 @@ class Settings(BaseSettings):
     supabase_publishable_key: str
     supabase_secret_key: str
     gemini_api_key: str = ""
+    openai_api_key: str = ""
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_embedding_output_dimensionality: int = 768
     cors_origins: str = "http://localhost:4200"
+
+    # Cloud Tasks / Worker
+    use_cloud_tasks: bool = False
+    gcp_project_id: str = ""
+    gcp_region: str = "europe-west1"
+    cloud_tasks_queue: str = "role-ready-jobs"
+    worker_url: str = ""
+    cloud_tasks_service_account: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

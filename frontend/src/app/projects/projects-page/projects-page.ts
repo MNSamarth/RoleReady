@@ -7,9 +7,15 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleAlert, lucideLoader, lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import {
+  lucideCircleAlert,
+  lucideLoader,
+  lucidePencil,
+  lucidePlus,
+  lucideTrash2,
+} from '@ng-icons/lucide';
 import { HlmAlertImports } from '@app/ui/alert';
 import { HlmButtonImports } from '@app/ui/button';
 import { HlmCardImports } from '@app/ui/card';
@@ -40,7 +46,9 @@ import { OrganizationFacade } from '../../services/organization.facade';
     HlmSpinnerImports,
     HlmTableImports,
   ],
-  providers: [provideIcons({ lucideCircleAlert, lucideLoader, lucidePencil, lucidePlus })],
+  providers: [
+    provideIcons({ lucideCircleAlert, lucideLoader, lucidePencil, lucidePlus, lucideTrash2 }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto max-w-4xl space-y-8">
@@ -62,40 +70,52 @@ import { OrganizationFacade } from '../../services/organization.facade';
                 <p hlmAlertDescription>{{ createError() }}</p>
               </div>
             }
-            <form #createForm="ngForm" class="flex items-end gap-3" (ngSubmit)="onCreate()">
-              <hlm-form-field class="flex-1">
-                <label hlmLabel for="project-name">Project name</label>
+            <form #createForm="ngForm" class="space-y-4" (ngSubmit)="onCreate()">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <hlm-form-field>
+                  <label hlmLabel for="project-name">Project name</label>
+                  <input
+                    hlmInput
+                    id="project-name"
+                    type="text"
+                    placeholder="My Project"
+                    required
+                    minlength="1"
+                    [(ngModel)]="projectName"
+                    name="projectName"
+                    class="w-full"
+                  />
+                  <hlm-error>Project name is required</hlm-error>
+                </hlm-form-field>
+                <hlm-form-field>
+                  <label hlmLabel for="project-description">Description</label>
+                  <input
+                    hlmInput
+                    id="project-description"
+                    type="text"
+                    placeholder="Brief description"
+                    required
+                    minlength="1"
+                    [(ngModel)]="projectDescription"
+                    name="projectDescription"
+                    class="w-full"
+                  />
+                  <hlm-error>Description is required</hlm-error>
+                </hlm-form-field>
+              </div>
+              <hlm-form-field>
+                <label hlmLabel for="github-link">GitHub repository (optional)</label>
                 <input
                   hlmInput
-                  id="project-name"
-                  type="text"
-                  placeholder="My Project"
-                  required
-                  minlength="1"
-                  [(ngModel)]="projectName"
-                  name="projectName"
+                  id="github-link"
+                  type="url"
+                  placeholder="https://github.com/org/repo"
+                  [(ngModel)]="githubLink"
+                  name="githubLink"
                   class="w-full"
                 />
-                <hlm-error>Project name is required</hlm-error>
-                <hlm-hint>&nbsp;</hlm-hint>
               </hlm-form-field>
-              <hlm-form-field class="flex-1">
-                <label hlmLabel for="project-description">Description</label>
-                <input
-                  hlmInput
-                  id="project-description"
-                  type="text"
-                  placeholder="Brief description"
-                  required
-                  minlength="1"
-                  [(ngModel)]="projectDescription"
-                  name="projectDescription"
-                  class="w-full"
-                />
-                <hlm-error>Description is required</hlm-error>
-                <hlm-hint>&nbsp;</hlm-hint>
-              </hlm-form-field>
-              <div class="pb-7">
+              <div>
                 <button
                   hlmBtn
                   type="submit"
@@ -143,9 +163,10 @@ import { OrganizationFacade } from '../../services/organization.facade';
                   <tr hlmTr>
                     <th hlmTh>Name</th>
                     <th hlmTh>Description</th>
+                    <th hlmTh>Status</th>
                     <th hlmTh>Created</th>
                     @if (isAdmin()) {
-                      <th hlmTh class="w-16"><span class="sr-only">Actions</span></th>
+                      <th hlmTh class="w-24"><span class="sr-only">Actions</span></th>
                     }
                   </tr>
                 </thead>
@@ -154,22 +175,42 @@ import { OrganizationFacade } from '../../services/organization.facade';
                     <tr hlmTr class="cursor-pointer" [routerLink]="[project.id]">
                       <td hlmTd class="font-medium">{{ project.projectName }}</td>
                       <td hlmTd class="text-muted-foreground">
-                        {{ project.projectDescription || '—' }}
+                        {{ project.projectDescription || '\u2014' }}
+                      </td>
+                      <td hlmTd>
+                        <span
+                          class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
+                          [class]="statusClass(project.status)"
+                        >
+                          {{ statusLabel(project.status) }}
+                        </span>
                       </td>
                       <td hlmTd class="text-muted-foreground">
                         {{ formatDate(project.createdAt) }}
                       </td>
                       @if (isAdmin()) {
                         <td hlmTd>
-                          <a
-                            hlmBtn
-                            variant="ghost"
-                            size="icon-sm"
-                            [routerLink]="[project.id, 'settings']"
-                            [attr.aria-label]="'Edit ' + project.projectName"
-                          >
-                            <ng-icon name="lucidePencil" />
-                          </a>
+                          <div class="flex items-center gap-1">
+                            <a
+                              hlmBtn
+                              variant="ghost"
+                              size="icon-sm"
+                              [routerLink]="[project.id, 'settings']"
+                              [attr.aria-label]="'Edit ' + project.projectName"
+                              (click)="$event.stopPropagation()"
+                            >
+                              <ng-icon name="lucidePencil" />
+                            </a>
+                            <button
+                              hlmBtn
+                              variant="ghost"
+                              size="icon-sm"
+                              [attr.aria-label]="'Delete ' + project.projectName"
+                              (click)="onDelete($event, project.id)"
+                            >
+                              <ng-icon name="lucideTrash2" class="text-destructive" />
+                            </button>
+                          </div>
                         </td>
                       }
                     </tr>
@@ -186,6 +227,7 @@ import { OrganizationFacade } from '../../services/organization.facade';
 export class ProjectsPage implements OnInit {
   protected readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
+  private readonly router = inject(Router);
 
   protected readonly isAdmin = computed(() => this.orgFacade.isAdmin());
 
@@ -193,6 +235,7 @@ export class ProjectsPage implements OnInit {
 
   protected projectName = '';
   protected projectDescription = '';
+  protected githubLink = '';
   protected readonly createError = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
@@ -206,24 +249,63 @@ export class ProjectsPage implements OnInit {
     this.createError.set(null);
 
     const orgId = this.orgFacade.activeOrgId();
-    if (!orgId) return;
+    const orgSlug = this.orgFacade.activeOrgSlug();
+    if (!orgId || !orgSlug) return;
 
-    const error = await this.projectFacade.createProject({
+    const result = await this.projectFacade.createProject({
       projectName: this.projectName.trim(),
       projectDescription: this.projectDescription.trim(),
       organizationId: orgId,
+      githubLink: this.githubLink.trim() || null,
     });
 
-    if (error) {
-      this.createError.set(error.message);
+    if (result.error) {
+      this.createError.set(result.error.message);
+      return;
+    }
+    if (!result.project) {
+      this.createError.set('Created project is missing from response');
       return;
     }
 
-    this.projectName = '';
-    this.projectDescription = '';
+    await this.router.navigate([`/${orgSlug}/projects/${result.project.id}`]);
+  }
+
+  protected async onDelete(event: Event, projectId: string): Promise<void> {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!confirm('Are you sure you want to delete this project?')) return;
+    const error = await this.projectFacade.deleteProject(projectId);
+    if (error) {
+      this.createError.set(error.message);
+    }
   }
 
   protected formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString();
+  }
+
+  protected statusLabel(status: string): string {
+    const labels: Record<string, string> = {
+      created: 'Created',
+      ingesting: 'Ingesting\u2026',
+      ingestion_completed: 'Ingested',
+      generating_assets: 'Generating\u2026',
+      completed: 'Completed',
+      failed: 'Failed',
+    };
+    return labels[status] ?? status;
+  }
+
+  protected statusClass(status: string): string {
+    const classes: Record<string, string> = {
+      created: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+      ingesting: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
+      ingestion_completed: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300',
+      generating_assets: 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',
+      completed: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+      failed: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
+    };
+    return classes[status] ?? 'bg-gray-100 text-gray-700';
   }
 }
