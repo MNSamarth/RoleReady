@@ -9,8 +9,22 @@ from app.services.content_generation.infographic_service import upsert_infograph
 from app.services.content_generation.mindmap import generate_mindmap
 from app.services.content_generation.mindmap_service import upsert_mindmap
 from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
+from app.services.data_ingestion.confluence_embeddings import process_confluence_space
 from app.services.data_ingestion.document_embeddings import process_documents_for_project
 from app.services.data_ingestion.github_embeddings import process_github_repo
+from app.services.data_ingestion.jira_embeddings import process_jira_project
+
+
+def run_confluence_ingestion(project_id: str, space_key: str) -> None:
+    if not space_key:
+        raise ValueError("space_key is required for confluence_ingestion")
+    process_confluence_space(project_id, space_key)
+
+
+def run_jira_ingestion(project_id: str, jira_project_key: str) -> None:
+    if not jira_project_key:
+        raise ValueError("jira_project_key is required for jira_ingestion")
+    process_jira_project(project_id, jira_project_key)
 
 
 def run_github_ingestion(project_id: str, repo_url: str) -> None:

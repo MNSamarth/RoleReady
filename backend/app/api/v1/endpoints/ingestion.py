@@ -14,15 +14,9 @@ from app.core.config import get_settings
 from app.core.supabase import get_service_role_client
 from app.services.job_execution import run_job_with_status
 from app.services.job_tracker import create_job, update_job_status
-from app.services.pipeline_steps import run_document_ingestion, run_github_ingestion
+from app.services.pipeline_steps import run_confluence_ingestion, run_document_ingestion, run_github_ingestion, run_jira_ingestion
 
 logger = logging.getLogger(__name__)
-from typing import Optional, List
-from app.services.data_ingestion.github_embeddings import process_github_repo
-from app.services.data_ingestion.document_embeddings import process_documents_for_project
-from app.services.data_ingestion.jira_embeddings import process_jira_project
-from app.services.data_ingestion.confluence_embeddings import process_confluence_space
-from app.core.supabase import get_supabase_client
 
 router = APIRouter()
 ALLOWED_GITHUB_HOSTS = {"github.com", "www.github.com"}
@@ -75,6 +69,24 @@ def _run_github_ingestion(project_id: str, repo_url: str, job_id: str) -> None:
         job_type="github_ingestion",
         project_id=project_id,
         runner=lambda: run_github_ingestion(project_id, repo_url),
+    )
+
+def _run_jira_ingestion(project_id: str, jira_project_key: str, job_id: str) -> None:
+    """Background wrapper for local mode job tracking."""
+    run_job_with_status(
+        job_id=job_id,
+        job_type="jira_ingestion",
+        project_id=project_id,
+        runner=lambda: run_jira_ingestion(project_id, jira_project_key),
+    )
+
+def _run_confluence_ingestion(project_id: str, space_key: str, job_id: str) -> None:
+    """Background wrapper for local mode job tracking."""
+    run_job_with_status(
+        job_id=job_id,
+        job_type="confluence_ingestion",
+        project_id=project_id,
+        runner=lambda: run_confluence_ingestion(project_id, space_key),
     )
 
 
@@ -135,6 +147,120 @@ async def ingest_github_repo(
         "message": "Ingestion started",
         "project_id": request.project_id,
         "repo_url": str(request.repo_url),
+        "job_id": job["id"],
+    }
+
+
+@router.post("/jira")
+async def ingest_jira_project(
+    request: JiraIngestionRequest,
+    background_tasks: BackgroundTasks,
+    user: CurrentUser,
+):
+    """Trigger Jira ingestion in the background. Admin role required."""
+    project_id_str = str(request.project_id)
+    await authorize_project_admin(user, project_id_str)
+    
+    # We expect the 'url' part in JiraIngestionRequest to just be the explicit string KEY for the jira board for now based on the model.
+    # Actually request.jira_url is HttpUrl type, we must parse out the project key or change the request model logic.
+    # The user request model specifies: `jira_url: HttpUrl`. Let's assume the user passes a URL, but the underlying
+    # process_jira_project takes a `jira_project_key`.
+    
+    # Let's extract project key from Jira URL assuming format: "https://domain.atlassian.net/jira/software/projects/PROJ/..."
+    # If it's just meant to be a string key, we'll parse it.
+    import re
+    jira_url_str = str(request.jira_url)
+    match = re.search(r"/projects/([^/]+)", jira_url_str)
+    if not match:
+        match = re.search(r"projectKey=([^&]+)", jira_url_str)
+    
+    # If we couldn't parse it out from standard URL patterns, we'll throw 400
+    if not match:
+        raise HTTPException(status_code=400, detail="Could not parse Jira project key from the provided URL. Expected /projects/KEY format.")
+        
+    jira_project_key = match.group(1).upper()
+
+    job = create_job(project_id_str, user.user_id, "jira_ingestion")
+
+    settings = get_settings()
+    if settings.use_cloud_tasks:
+        from app.core.cloud_tasks import enqueue_job
+        try:
+            enqueue_job(
+                job_id=job["id"],
+                job_type="jira_ingestion",
+                project_id=project_id_str,
+                params={"jira_project_key": jira_project_key},
+            )
+        except Exception as e:
+            logger.exception("Failed to enqueue jira_ingestion for project %s", project_id_str)
+            update_job_status(job["id"], "failed", error_message=str(e))
+            raise HTTPException(status_code=502, detail="Failed to enqueue job")
+    else:
+        background_tasks.add_task(
+            _run_jira_ingestion,
+            project_id_str,
+            jira_project_key,
+            job["id"],
+        )
+
+    return {
+        "message": "Jira ingestion started",
+        "project_id": request.project_id,
+        "jira_project_key": jira_project_key,
+        "job_id": job["id"],
+    }
+
+
+@router.post("/confluence")
+async def ingest_confluence_space(
+    request: ConfluenceIngestionRequest,
+    background_tasks: BackgroundTasks,
+    user: CurrentUser,
+):
+    """Trigger Confluence ingestion in the background. Admin role required."""
+    project_id_str = str(request.project_id)
+    await authorize_project_admin(user, project_id_str)
+    
+    # We will try to parse a space key from a confluence space URL
+    import re
+    confluence_url_str = str(request.confluence_url)
+    match = re.search(r"/spaces/([^/]+)", confluence_url_str)
+    
+    # If we couldn't parse it out from standard URL patterns, we'll throw 400
+    if not match:
+        raise HTTPException(status_code=400, detail="Could not parse Confluence space key from the provided URL. Expected /spaces/KEY format.")
+        
+    space_key = match.group(1).upper()
+
+    job = create_job(project_id_str, user.user_id, "confluence_ingestion")
+
+    settings = get_settings()
+    if settings.use_cloud_tasks:
+        from app.core.cloud_tasks import enqueue_job
+        try:
+            enqueue_job(
+                job_id=job["id"],
+                job_type="confluence_ingestion",
+                project_id=project_id_str,
+                params={"space_key": space_key},
+            )
+        except Exception as e:
+            logger.exception("Failed to enqueue confluence_ingestion for project %s", project_id_str)
+            update_job_status(job["id"], "failed", error_message=str(e))
+            raise HTTPException(status_code=502, detail="Failed to enqueue job")
+    else:
+        background_tasks.add_task(
+            _run_confluence_ingestion,
+            project_id_str,
+            space_key,
+            job["id"],
+        )
+
+    return {
+        "message": "Confluence ingestion started",
+        "project_id": request.project_id,
+        "space_key": space_key,
         "job_id": job["id"],
     }
 
