@@ -13,12 +13,36 @@ def upsert_project_asset(table_name: str, payload: dict[str, Any]) -> dict[str, 
         raise ValueError("project_id is required in asset payload")
 
     client = get_service_role_client()
-    response = (
+    project_id = payload["project_id"]
+    
+    # Check if a record already exists
+    existing = (
         client.schema("RoleReady")
         .table(table_name)
-        .upsert(payload, on_conflict="project_id")
+        .select("id")
+        .eq("project_id", project_id)
+        .limit(1)
         .execute()
     )
+    
+    if existing.data and len(existing.data) > 0:
+        # Update existing record
+        record_id = existing.data[0]["id"]
+        response = (
+            client.schema("RoleReady")
+            .table(table_name)
+            .update(payload)
+            .eq("id", record_id)
+            .execute()
+        )
+    else:
+        # Insert new record
+        response = (
+            client.schema("RoleReady")
+            .table(table_name)
+            .insert(payload)
+            .execute()
+        )
 
     if not response.data:
         raise RuntimeError(f"Failed to save {table_name} record to database.")

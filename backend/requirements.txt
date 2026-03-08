@@ -6,7 +6,7 @@ langchain-community
 langchain-openai
 python-dotenv
 psycopg2-binary
-langchain-ollama
+langchain-google-genai
 supabase
 google-genai
 pydantic
