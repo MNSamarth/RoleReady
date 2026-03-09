@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     cloud_tasks_queue: str = "role-ready-jobs"
     worker_url: str = ""
     cloud_tasks_service_account: str = ""
+    
+    # Ingestion Sources
+    jira_url: str = ""
+    jira_email: str = ""
+    jira_api_token: str = ""
+    confluence_url: str = ""
+    confluence_email: str = ""
+    confluence_api_token: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

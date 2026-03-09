@@ -6,7 +6,6 @@ langchain-community
 langchain-openai
 python-dotenv
 psycopg2-binary
-<<<<<<< HEAD
 langchain-google-genai
 supabase
 google-genai
@@ -15,14 +14,7 @@ pydantic-settings
 langchain-text-splitters
 openai
 google-cloud-tasks
-=======
-langchain-ollama
-supabase
-
-# New Dependencies
 atlassian-python-api
 beautifulsoup4
 html2text
-langchain-text-splitters
 requests
->>>>>>> 9344fea (Initial implementation and setup for Jira/Confluence data ingestion)
