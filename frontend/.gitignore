@@ -43,6 +43,9 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
+# Runtime config (contains credentials — do NOT commit)
+public/assets/app-config.js
+
 # Supabase
 supabase/.temp/
 supabase/.branches/

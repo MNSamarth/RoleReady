@@ -11,20 +11,40 @@ SUMMARY_MODEL = "gemini-2.0-flash"
 SUMMARY_TEMPERATURE = 0.2
 SUMMARY_MAX_OUTPUT_TOKENS = 1200
 MAX_SUMMARY_SOURCE_CHARS = 50000
+EMBEDDING_PAGE_SIZE = 500
 
 
 def fetch_embeddings_from_db(project_id: str) -> List[Dict[str, Any]]:
-    """Fetch all embeddings for a project."""
+    """Fetch all embeddings for a project using pagination to avoid OOM."""
     supabase = get_service_role_client()
+    all_rows: List[Dict[str, Any]] = []
+    offset = 0
+
     try:
-        response = (
-            supabase.schema("RoleReady")
-            .table("embedding")
-            .select("content,metadata")
-            .eq("project_id", project_id)
-            .execute()
+        while True:
+            response = (
+                supabase.schema("RoleReady")
+                .table("embedding")
+                .select("content,metadata")
+                .eq("project_id", project_id)
+                .range(offset, offset + EMBEDDING_PAGE_SIZE - 1)
+                .execute()
+            )
+            batch = response.data or []
+            if not batch:
+                break
+            all_rows.extend(batch)
+            if len(batch) < EMBEDDING_PAGE_SIZE:
+                break  # last page
+            offset += EMBEDDING_PAGE_SIZE
+
+        logger.info(
+            "Fetched %d embeddings for project %s (pages: %d)",
+            len(all_rows),
+            project_id,
+            (offset // EMBEDDING_PAGE_SIZE) + 1,
         )
-        return response.data or []
+        return all_rows
     except Exception as exc:
         logger.exception("Failed to fetch embeddings for project %s: %s", project_id, exc)
         return []
