@@ -59,11 +59,14 @@ def insert_embeddings_batch(rows: List[dict]):
 
 def mark_documents_processed(doc_ids: List[str]):
     """
-    Mark document rows processed = true. Performs per-id update via Supabase.
-    (Supabase Python client doesn't expose a bulk 'in' helper reliably, so we update per id.)
+    Mark document rows processed = true using a single batch query.
+    Uses Supabase's .in_() filter to update all matching IDs in one round-trip.
     """
-    for doc_id in doc_ids:
-        supabase.schema("RoleReady").table("document").update({"processed": True}).eq("id", doc_id).execute()
+    if not doc_ids:
+        return
+    supabase.schema("RoleReady").table("document").update(
+        {"processed": True}
+    ).in_("id", doc_ids).execute()
 
 def prepare_embedding_rows_from_documents(docs_batch):
     """

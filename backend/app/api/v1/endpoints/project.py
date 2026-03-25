@@ -47,6 +47,16 @@ router = APIRouter()
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _cleanup_orphan_project(project_id: str) -> None:
+    """Best-effort removal of a project row whose pipeline failed to start."""
+    client = get_service_role_client()
+    try:
+        client.schema("RoleReady").table("project").delete().eq("id", project_id).execute()
+        logger.info("Cleaned up orphan project %s", project_id)
+    except Exception:
+        logger.exception("Failed to clean up orphan project %s — manual cleanup required", project_id)
+
+
 def _update_project_status_direct(project_id: str, status: str) -> None:
     """Update project status without importing the full pipeline module."""
     client = get_service_role_client()
@@ -154,37 +164,47 @@ async def create_project(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
-    # Trigger the background pipeline (non-blocking)
-    settings = get_settings()
-    if settings.use_cloud_tasks:
-        from app.core.cloud_tasks import enqueue_job
-        from app.services.job_tracker import create_job
+    # Trigger the background pipeline (non-blocking).
+    # If the pipeline fails to start, clean up the orphan project row so we
+    # don't leave inconsistent data in the database.
+    try:
+        settings = get_settings()
+        if settings.use_cloud_tasks:
+            from app.core.cloud_tasks import enqueue_job
+            from app.services.job_tracker import create_job
 
-        # Enqueue individual pipeline steps as separate Cloud Tasks.
-        # Each step retries independently on failure.
-        github_job_enqueued = False
-        if project.github_link:
-            gh_job = create_job(project_id, user.user_id, "github_ingestion")
-            try:
-                enqueue_job(
-                    job_id=gh_job["id"],
-                    job_type="github_ingestion",
-                    project_id=project_id,
-                    params={
-                        "repo_url": project.github_link,
-                        "run_full_pipeline": True,
-                    },
-                )
-                github_job_enqueued = True
-            except Exception as e:
-                logger.exception("Failed to enqueue github_ingestion for project %s", project_id)
-                update_job_status(gh_job["id"], "failed", error_message=str(e))
-                _update_project_status_direct(project_id, "failed")
-        # Pipeline status updates are handled by the worker-run pipeline orchestration.
-        if github_job_enqueued:
-            _update_project_status_direct(project_id, "ingesting")
-    else:
-        background_tasks.add_task(run_project_pipeline, project_id)
+            github_job_enqueued = False
+            if project.github_link:
+                gh_job = create_job(project_id, user.user_id, "github_ingestion")
+                try:
+                    enqueue_job(
+                        job_id=gh_job["id"],
+                        job_type="github_ingestion",
+                        project_id=project_id,
+                        params={
+                            "repo_url": project.github_link,
+                            "run_full_pipeline": True,
+                        },
+                    )
+                    github_job_enqueued = True
+                except Exception as e:
+                    logger.exception("Failed to enqueue github_ingestion for project %s", project_id)
+                    update_job_status(gh_job["id"], "failed", error_message=str(e))
+                    _update_project_status_direct(project_id, "failed")
+
+            if github_job_enqueued:
+                _update_project_status_direct(project_id, "ingesting")
+        else:
+            background_tasks.add_task(run_project_pipeline, project_id)
+    except Exception as exc:
+        logger.exception(
+            "Pipeline trigger failed for project %s — cleaning up orphan row", project_id
+        )
+        _cleanup_orphan_project(project_id)
+        raise HTTPException(
+            status_code=500,
+            detail="Project was created but the processing pipeline failed to start. Please try again.",
+        ) from exc
 
     return ProjectResponse(**response.data[0])
 
