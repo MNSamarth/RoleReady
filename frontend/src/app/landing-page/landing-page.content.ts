@@ -125,7 +125,7 @@ export const NAV_LINKS: readonly NavLink[] = [
 export const HERO_METRICS: readonly HeroMetric[] = [
   { value: '85%', label: 'faster time to first contribution' },
   { value: '3.5x', label: 'higher knowledge retention' },
-  { value: '92%', label: 'completion across new-hire cohorts' },
+  { value: '92%', label: 'completion across new hire cohorts' },
 ];
 
 export const HERO_SIDEBAR_ITEMS: readonly string[] = [
@@ -165,7 +165,7 @@ export const HOW_IT_WORKS_STEPS: readonly HowItWorksStep[] = [
   },
   {
     step: '03',
-    title: 'Launch a ramp people complete',
+    title: 'Launch onboarding people actually complete',
     description:
       'Deliver missions, streaks, checkpoints, and manager visibility in a flow new hires keep moving through.',
   },
@@ -177,7 +177,7 @@ export const FEATURE_SPOTLIGHTS: readonly FeatureSpotlight[] = [
     title: 'Make onboarding feel like progress, not homework',
     description:
       'Use XP, streaks, levels, and lightweight challenges to turn onboarding from a passive document dump into an active system. Teams reinforce knowledge while keeping momentum high through the first critical weeks.',
-    ctaLabel: 'Start free',
+    ctaLabel: 'Get started free',
     ctaHref: '/login',
     reverse: false,
     visual: 'gamification',
@@ -319,35 +319,35 @@ export const TESTIMONIALS: readonly Testimonial[] = [
 export const PRICING_PLANS: readonly PricingPlan[] = [
   {
     name: 'Starter',
-    price: '¥0',
-    period: '/ month',
+    price: '$0',
+    period: '/mo',
     description: 'A lightweight entry point for small teams validating the workflow.',
     features: [
       '1 project',
-      'Up to 5 members',
-      '10 AI content generations per month',
+      'Up to 5 seats',
+      '10 AI-generated assets per month',
       'Summaries and mind maps',
       'Email support',
     ],
-    ctaLabel: 'Start free',
+    ctaLabel: 'Get started free',
     featured: false,
   },
   {
     name: 'Pro',
-    price: '¥9,800',
-    period: '/ month',
+    price: '$99',
+    period: '/mo',
     description: 'The full operating system for growing teams that want structured onboarding at scale.',
     features: [
       'Unlimited projects',
-      'Up to 50 members',
-      'Unlimited AI content generation',
+      'Up to 50 seats',
+      'Unlimited AI-generated assets',
       'All content formats included',
       'Audio narration',
       'Gamification features',
       'Real-time dashboards',
       'Priority support',
     ],
-    ctaLabel: 'Start 14-day trial',
+    ctaLabel: 'Start free trial',
     featured: true,
   },
   {
@@ -357,7 +357,7 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     description: 'Custom deployment and support for large organizations with stricter requirements.',
     features: [
       'Everything in Pro',
-      'Unlimited members',
+      'Unlimited seats',
       'SSO and SAML support',
       'Dedicated environment and SLA',
       'Custom integrations',
