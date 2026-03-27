@@ -1,10 +1,12 @@
 import type { BooleanInput } from '@angular/cdk/coercion';
 import { Directive, booleanAttribute, input } from '@angular/core';
 import { injectExposedSideProvider, injectExposesStateProvider } from '@spartan-ng/brain/core';
+import { BrnSelectContent } from '@spartan-ng/brain/select';
 import { classes } from '@app/ui/utils';
 
 @Directive({
 	selector: '[hlmSelectContent], hlm-select-content',
+	hostDirectives: [BrnSelectContent],
 	host: {
 		'[attr.data-state]': '_stateProvider?.state() ?? "open"',
 		'[attr.data-side]': '_sideProvider?.side() ?? "bottom"',

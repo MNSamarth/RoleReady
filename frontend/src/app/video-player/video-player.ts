@@ -1,76 +1,143 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePlay } from '@ng-icons/lucide';
+import {
+  lucideArrowLeft,
+  lucideCircleAlert,
+  lucideExternalLink,
+  lucideFileText,
+  lucideGitBranch,
+  lucideGithub,
+  lucideMaximize,
+  lucidePlay,
+  lucideSettings,
+  lucideSkipBack,
+  lucideSubtitles,
+  lucideX,
+} from '@ng-icons/lucide';
+import { HlmAlertImports } from '@app/ui/alert';
+import { HlmButtonImports } from '@app/ui/button';
 import { HlmCardImports } from '@app/ui/card';
+import { HlmDialogImports } from '@app/ui/dialog';
+import { HlmEmptyImports } from '@app/ui/empty';
 import { HlmIconImports } from '@app/ui/icon';
+import { HlmSkeletonImports } from '@app/ui/skeleton';
+import type { TrainingSourceKind } from '../domain/training.types';
+import { OrganizationFacade } from '../services/organization.facade';
+import { TrainingPlayerFacade } from '../services/training-player.facade';
+import { AccentProgressBar } from '../shared/ui/accent-progress-bar';
+import {
+  TRAINING_LIBRARY_EMPTY_STATE,
+  TRAINING_RESOURCES_EMPTY_STATE,
+  type TrainingPlayerViewModel,
+} from './video-player.models';
 
-// TODO: Replace hardcoded videos with dynamically generated training content fetched per-project from the backend.
-const PLACEHOLDER_VIDEOS = [
-  {
-    videoId: 'dQw4w9WgXcQ',
-    title: 'Company Onboarding',
-    description: 'An introduction to our organization, culture, and key workflows.',
-  },
-  {
-    videoId: 'jNQXAC9IVRw',
-    title: 'Development Environment Setup',
-    description: 'Step-by-step guide to configuring your local development environment.',
-  },
-  {
-    videoId: '9bZkp7q19f0',
-    title: 'Code Review Best Practices',
-    description: 'How we approach code reviews, PR conventions, and collaboration.',
-  },
-] as const;
+type DialogState = 'open' | 'closed';
 
 @Component({
   selector: 'app-video-player',
-  imports: [NgIcon, HlmCardImports, HlmIconImports],
-  providers: [provideIcons({ lucidePlay })],
+  imports: [
+    RouterLink,
+    NgIcon,
+    HlmAlertImports,
+    HlmButtonImports,
+    HlmCardImports,
+    HlmDialogImports,
+    HlmEmptyImports,
+    HlmIconImports,
+    HlmSkeletonImports,
+    AccentProgressBar,
+  ],
+  providers: [
+    provideIcons({
+      lucideArrowLeft,
+      lucideCircleAlert,
+      lucideExternalLink,
+      lucideFileText,
+      lucideGitBranch,
+      lucideGithub,
+      lucideMaximize,
+      lucidePlay,
+      lucideSettings,
+      lucideSkipBack,
+      lucideSubtitles,
+      lucideX,
+    }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="mx-auto max-w-5xl space-y-8">
-      <header>
-        <h1 class="text-2xl font-bold tracking-tight">Training</h1>
-        <p class="text-sm text-muted-foreground">
-          Training videos generated from your project information.
-        </p>
-      </header>
-
-      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        @for (video of videos; track video.videoId) {
-          <hlm-card class="pt-0">
-            <a
-              [href]="'https://www.youtube.com/watch?v=' + video.videoId"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="group relative block"
-            >
-              <img
-                [src]="'https://img.youtube.com/vi/' + video.videoId + '/hqdefault.jpg'"
-                [alt]="video.title"
-                class="aspect-video w-full object-cover brightness-90 transition-all group-hover:brightness-100"
-              />
-              <div
-                class="absolute inset-0 flex items-center justify-center opacity-80 transition-opacity group-hover:opacity-100"
-              >
-                <div
-                  class="flex size-12 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <ng-icon name="lucidePlay" class="text-lg" />
-                </div>
-              </div>
-            </a>
-            <div hlmCardHeader>
-              <h3 hlmCardTitle>{{ video.title }}</h3>
-              <p hlmCardDescription>{{ video.description }}</p>
-            </div>
-          </hlm-card>
-        }
-      </div>
-    </div>
-  `,
+  templateUrl: './video-player.html',
 })
 export class VideoPlayer {
-  protected readonly videos = PLACEHOLDER_VIDEOS;
+  protected readonly orgFacade = inject(OrganizationFacade);
+  protected readonly trainingPlayerFacade = inject(TrainingPlayerFacade);
+
+  protected readonly selectedTrainingId = signal<string | null>(null);
+  protected readonly previewTraining = signal<TrainingPlayerViewModel | null>(null);
+
+  protected readonly trainingLibrary = this.trainingPlayerFacade.trainingLibrary;
+  protected readonly isLoading = this.trainingPlayerFacade.isLoading;
+  protected readonly errorMessage = this.trainingPlayerFacade.errorMessage;
+  protected readonly emptyState = TRAINING_LIBRARY_EMPTY_STATE;
+  protected readonly resourcesEmptyState = TRAINING_RESOURCES_EMPTY_STATE;
+  protected readonly sidebarSkeletons = Array.from({ length: 3 });
+  protected readonly metadataSkeletons = Array.from({ length: 3 });
+
+  protected readonly dashboardLink = computed<readonly string[]>(() => {
+    const orgSlug = this.orgFacade.activeOrgSlug();
+    return orgSlug ? ['/', orgSlug, 'dashboard'] : ['/no-organization'];
+  });
+
+  protected readonly activeTraining = computed(() => {
+    const trainingLibrary = this.trainingLibrary();
+    const selectedTrainingId = this.selectedTrainingId();
+
+    return (
+      trainingLibrary.find((training) => training.id === selectedTrainingId) ??
+      trainingLibrary[0] ??
+      null
+    );
+  });
+
+  protected readonly upNextTrainings = computed(() => {
+    const activeTraining = this.activeTraining();
+    if (!activeTraining) return [];
+    return this.trainingLibrary().filter((training) => training.id !== activeTraining.id);
+  });
+
+  protected selectTraining(trainingId: string): void {
+    this.selectedTrainingId.set(trainingId);
+  }
+
+  protected openPreview(training: TrainingPlayerViewModel | null): void {
+    if (!training) return;
+    this.previewTraining.set(training);
+  }
+
+  protected handlePreviewStateChange(state: DialogState): void {
+    if (state === 'closed') {
+      this.previewTraining.set(null);
+    }
+  }
+
+  protected projectLink(trainingId: string): readonly string[] {
+    const orgSlug = this.orgFacade.activeOrgSlug();
+    return orgSlug ? ['/', orgSlug, 'projects', trainingId] : ['/no-organization'];
+  }
+
+  protected resourceIconName(kind: TrainingSourceKind): string {
+    switch (kind) {
+      case 'github':
+        return 'lucideGithub';
+      case 'jira':
+        return 'lucideGitBranch';
+      case 'confluence':
+        return 'lucideFileText';
+    }
+  }
 }

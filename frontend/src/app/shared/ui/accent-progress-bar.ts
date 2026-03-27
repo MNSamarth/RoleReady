@@ -1,0 +1,31 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { HlmProgressImports } from '@app/ui/progress';
+import type { TrainingAccentTone } from '../../domain/training-presentation';
+
+@Component({
+  selector: 'app-accent-progress-bar',
+  imports: [HlmProgressImports],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'block w-full',
+  },
+  template: `
+    <hlm-progress class="accent-progress h-3 w-full" [value]="value()">
+      <hlm-progress-indicator [style.background]="indicatorBackground()" />
+    </hlm-progress>
+  `,
+  styles: `
+    .accent-progress {
+      background: var(--dashboard-progress-track);
+    }
+  `,
+})
+export class AccentProgressBar {
+  readonly value = input.required<number>();
+  readonly tone = input<TrainingAccentTone>('ocean');
+
+  protected readonly indicatorBackground = computed(
+    () =>
+      `linear-gradient(90deg, var(--dashboard-accent-${this.tone()}-start), var(--dashboard-accent-${this.tone()}-end))`,
+  );
+}

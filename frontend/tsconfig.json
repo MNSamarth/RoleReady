@@ -78,6 +78,15 @@
       ],
       "@app/ui/dialog": [
         "./libs/ui/dialog/src/index.ts"
+      ],
+      "@app/ui/tabs": [
+        "./libs/ui/tabs/src/index.ts"
+      ],
+      "@app/ui/progress": [
+        "./libs/ui/progress/src/index.ts"
+      ],
+      "@app/ui/empty": [
+        "./libs/ui/empty/src/index.ts"
       ]
     }
   },

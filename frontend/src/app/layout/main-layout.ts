@@ -19,7 +19,8 @@ import { SiteHeader } from './site-header';
   imports: [RouterOutlet, HlmSidebarImports, AppSidebar, SiteHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'block [--header-height:--spacing(14)]',
+    class: 'block',
+    style: '--header-height: 4rem; --page-shell-top-gap: 1.5rem;',
   },
   template: `
     @if (isLoading()) {
@@ -42,7 +43,9 @@ import { SiteHeader } from './site-header';
       >
         <app-site-header header pageTitle="Role-Ready" />
         <main hlmSidebarInset>
-          <div class="flex flex-1 flex-col p-4">
+          <div
+            class="flex min-h-[calc(100svh-var(--header-height))] flex-1 flex-col pt-[calc(var(--header-height)+var(--page-shell-top-gap))] pb-8"
+          >
             <router-outlet />
           </div>
         </main>

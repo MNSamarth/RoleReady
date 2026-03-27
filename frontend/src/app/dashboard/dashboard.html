@@ -1,2 +1,666 @@
-<h2 class="text-lg font-semibold">Dashboard</h2>
-<p class="mt-2 text-muted-foreground">This is the dashboard page.</p>
+<div class="dashboard-page min-h-screen text-foreground">
+  <main class="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+    @if (dashboardError(); as errorMessage) {
+      <div hlmAlert variant="destructive" class="mt-6">
+        <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+        <p hlmAlertDescription>{{ errorMessage }}</p>
+      </div>
+    }
+
+    @if (orgFacade.isAdmin()) {
+      <section hlmCard class="dashboard-hero mt-6 border-0 shadow-none">
+        <div hlmCardContent class="relative p-6 sm:p-10">
+          <div class="dashboard-hero-overlay" aria-hidden="true"></div>
+          <div class="relative space-y-8">
+            <div class="max-w-3xl space-y-4">
+              <p class="dashboard-kicker">Training Command Center</p>
+              <div class="space-y-3">
+                <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+                  Welcome, Manager
+                </h1>
+                <p class="max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
+                  Monitor your intern onboargig training progress
+                </p>
+              </div>
+            </div>
+
+            @if (isLoading() && managerTrainings().length === 0) {
+              <div
+                class="grid gap-6 lg:grid-cols-3"
+                role="status"
+                aria-label="Loading summary cards"
+              >
+                @for (_ of summarySkeletons; track $index) {
+                  <section hlmCard class="dashboard-stat-card border-0 p-6 shadow-lg">
+                    <div class="space-y-4">
+                      <hlm-skeleton class="h-3 w-28" />
+                      <hlm-skeleton class="h-6 w-40" />
+                      <hlm-skeleton class="h-4 w-full" />
+                      <hlm-skeleton class="h-14 w-24 rounded-2xl" />
+                      <hlm-skeleton class="h-3 w-full rounded-full" />
+                    </div>
+                  </section>
+                }
+              </div>
+            } @else {
+              <div class="grid gap-6 lg:grid-cols-3">
+                @for (summary of summaryCards(); track summary.id) {
+                  <article
+                    hlmCard
+                    class="dashboard-stat-card border-0 shadow-lg"
+                    [attr.data-tone]="summary.accent"
+                  >
+                    <div hlmCardContent class="space-y-5 p-6">
+                      <div class="flex items-start justify-between gap-4">
+                        <div class="space-y-2">
+                          <p class="dashboard-tone-label">{{ summary.eyebrow }}</p>
+                          <div>
+                            <h2 class="text-xl font-semibold tracking-tight">
+                              {{ summary.title }}
+                            </h2>
+                            <p class="text-sm text-muted-foreground">
+                              {{ summary.description }}
+                            </p>
+                          </div>
+                        </div>
+                        <div class="dashboard-stat-value rounded-2xl px-4 py-3 text-right">
+                          <div class="text-4xl font-semibold tracking-tight">
+                            {{ summary.metric }}
+                          </div>
+                          <p class="text-xs font-semibold tracking-[0.2em] uppercase">
+                            {{ summary.metricLabel }}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="space-y-2">
+                        <div
+                          class="flex items-center justify-between text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase"
+                        >
+                          <span>Pipeline share</span>
+                          <span>{{ summary.progress }}%</span>
+                        </div>
+                        <app-accent-progress-bar
+                          [value]="summary.progress"
+                          [tone]="summary.accent"
+                        />
+                      </div>
+                    </div>
+                  </article>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="mt-10 space-y-6">
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div class="space-y-1">
+              <h2 class="text-2xl font-semibold tracking-tight">Trainings</h2>
+              <p class="text-sm text-muted-foreground">
+                These cards are now driven by live project data and status, not by the old static
+                dashboard mock.
+              </p>
+            </div>
+
+            <!-- TODO(api): Route this CTA to dedicated training creation once create/list endpoints exist. -->
+            <button hlmBtn type="button" class="shadow-sm" disabled>
+              <ng-icon name="lucidePlus" />
+              Create New
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <hlm-select [ngModel]="sortOption()" (ngModelChange)="setSortOption($event)">
+              <hlm-select-trigger class="w-full min-w-52 bg-card/80 sm:w-56">
+                <hlm-select-value />
+              </hlm-select-trigger>
+              <hlm-select-content>
+                @for (option of sortOptions; track option.value) {
+                  <hlm-option [value]="option.value">{{ option.label }}</hlm-option>
+                }
+              </hlm-select-content>
+            </hlm-select>
+
+            <div class="relative w-full sm:w-64">
+              <ng-icon
+                name="lucideSearch"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                hlmInput
+                type="search"
+                class="w-full bg-card/80 pl-9"
+                placeholder="Search trainings"
+                [ngModel]="searchQuery()"
+                (ngModelChange)="updateSearchQuery($event)"
+              />
+            </div>
+
+            <!-- TODO(api): Export and reminder actions stay disabled until reporting endpoints exist. -->
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              [hlmDropdownMenuTrigger]="managerActionsMenu"
+              aria-label="Open dashboard actions"
+            >
+              <ng-icon name="lucideEllipsis" />
+            </button>
+          </div>
+        </div>
+
+        @if (isLoading() && managerTrainings().length === 0) {
+          <div
+            class="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+            role="status"
+            aria-label="Loading trainings"
+          >
+            @for (_ of trainingSkeletons; track $index) {
+              <section hlmCard class="dashboard-training-card overflow-hidden border-0 shadow-lg">
+                <hlm-skeleton class="h-48 w-full rounded-none" />
+                <div class="space-y-4 p-5">
+                  <hlm-skeleton class="h-6 w-40" />
+                  <hlm-skeleton class="h-4 w-full" />
+                  <hlm-skeleton class="h-4 w-32" />
+                  <hlm-skeleton class="h-3 w-full rounded-full" />
+                </div>
+              </section>
+            }
+          </div>
+        } @else if (hasManagerTrainings()) {
+          <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            @for (training of managerTrainings(); track training.id) {
+              <article
+                hlmCard
+                class="dashboard-training-card overflow-hidden border-0 shadow-lg"
+                [attr.data-tone]="training.accent"
+              >
+                <div class="relative">
+                  <img
+                    [src]="training.imageUrl"
+                    [alt]="training.imageAlt"
+                    class="dashboard-training-image h-48 w-full object-cover"
+                  />
+                  <div class="dashboard-image-overlay" aria-hidden="true"></div>
+
+                  <!-- TODO(api): Edit and duplicate actions remain disabled until training CRUD exists. -->
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost-inverse"
+                    size="icon-sm"
+                    class="absolute right-3 top-3"
+                    [hlmDropdownMenuTrigger]="trainingMenu"
+                    aria-label="Open training actions"
+                  >
+                    <ng-icon name="lucideEllipsis" />
+                  </button>
+
+                  <ng-template #trainingMenu>
+                    <hlm-dropdown-menu class="w-48">
+                      <hlm-dropdown-menu-label>{{ training.title }}</hlm-dropdown-menu-label>
+                      <hlm-dropdown-menu-separator />
+                      <button hlmDropdownMenuItem type="button" (click)="openPreview(training)">
+                        <ng-icon name="lucideVideo" />
+                        Preview training
+                      </button>
+                      <button hlmDropdownMenuItem type="button" disabled>
+                        <ng-icon name="lucidePencil" />
+                        Edit details
+                      </button>
+                      <button hlmDropdownMenuItem type="button" disabled>
+                        <ng-icon name="lucideCopy" />
+                        Duplicate flow
+                      </button>
+                    </hlm-dropdown-menu>
+                  </ng-template>
+                </div>
+
+                <div hlmCardContent class="dashboard-card-panel space-y-4 p-5">
+                  <div class="space-y-2">
+                    <h3 class="text-lg font-semibold tracking-tight">{{ training.title }}</h3>
+                    @if (training.description) {
+                      <p class="text-sm leading-6 text-muted-foreground">
+                        {{ training.description }}
+                      </p>
+                    }
+                    <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <span
+                        class="dashboard-tone-chip rounded-full px-3 py-1 text-xs font-semibold"
+                      >
+                        {{ training.badgeLabel }}
+                      </span>
+                      <span>{{ training.detailLabel }}</span>
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <div
+                      class="flex items-center justify-between text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase"
+                    >
+                      <span>Progress</span>
+                      <span>{{ training.progress }}%</span>
+                    </div>
+                    <app-accent-progress-bar
+                      [value]="training.progress"
+                      [tone]="training.accent"
+                    />
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        } @else {
+          <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+            <div hlmEmptyHeader>
+              <div hlmEmptyMedia variant="icon">
+                <ng-icon name="lucideSearch" />
+              </div>
+              <h3 hlmEmptyTitle>{{ managerEmptyState.title }}</h3>
+              <p hlmEmptyDescription>{{ managerEmptyState.description }}</p>
+            </div>
+          </section>
+        }
+      </section>
+
+      <ng-template #managerActionsMenu>
+        <hlm-dropdown-menu class="w-48">
+          <hlm-dropdown-menu-label>Dashboard actions</hlm-dropdown-menu-label>
+          <hlm-dropdown-menu-separator />
+          <button hlmDropdownMenuItem type="button" disabled>
+            <ng-icon name="lucideCopy" />
+            Export progress
+          </button>
+          <button hlmDropdownMenuItem type="button" disabled>
+            <ng-icon name="lucideMail" />
+            Schedule reminder
+          </button>
+        </hlm-dropdown-menu>
+      </ng-template>
+    } @else {
+      <section hlmCard class="dashboard-hero mt-6 border-0 shadow-none">
+        <div hlmCardContent class="relative p-6 sm:p-10">
+          <div class="dashboard-hero-overlay" aria-hidden="true"></div>
+          <div class="relative grid gap-8 xl:grid-cols-[1.6fr_0.9fr] xl:items-center">
+            <div class="max-w-3xl space-y-4">
+              <p class="dashboard-kicker">Onboarding Dashboard</p>
+              <div class="space-y-3">
+                <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+                  Welcome, Intern
+                </h1>
+                <p class="max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
+                  Continue through the live project-backed onboarding queue while assignment APIs
+                  are still pending.
+                </p>
+              </div>
+            </div>
+
+            <section
+              hlmCard
+              class="dashboard-stat-card border-0 shadow-xl xl:ml-auto xl:max-w-md"
+              data-tone="ocean"
+            >
+              <div hlmCardContent class="p-6">
+                <div class="flex items-start justify-between gap-6">
+                  <div class="space-y-2">
+                    <p class="dashboard-tone-label">Overall progress</p>
+                    <div class="text-3xl font-semibold tracking-tight">
+                      {{ overallProgress() }}%
+                    </div>
+                    <p class="text-sm text-muted-foreground">
+                      Resume the next recommended item from your active project queue.
+                    </p>
+                  </div>
+                  <div #overallDonut class="h-20 w-20 shrink-0" aria-hidden="true"></div>
+                </div>
+
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="secondary"
+                  class="mt-6 w-full justify-between rounded-full px-5 shadow-sm"
+                  (click)="resumeTraining()"
+                >
+                  Resume where you left off
+                  <ng-icon name="lucidePlay" />
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <hlm-tabs
+        class="dashboard-tabs mt-10"
+        [tab]="activeTab()"
+        (tabActivated)="activateTab($event)"
+      >
+        <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+          <div class="space-y-3">
+            <div class="space-y-1">
+              <h2 class="text-2xl font-semibold tracking-tight">Trainings</h2>
+              <p class="text-sm text-muted-foreground">
+                The current feed mirrors organization projects until user-level training assignment
+                endpoints exist.
+              </p>
+            </div>
+
+            <div hlmTabsList variant="line" class="gap-6 p-0">
+              <button hlmTabsTrigger="inprogress" type="button" class="rounded-none px-0 py-2">
+                In Progress
+              </button>
+              <button hlmTabsTrigger="completed" type="button" class="rounded-none px-0 py-2">
+                Completed
+              </button>
+              <button hlmTabsTrigger="invited" type="button" class="rounded-none px-0 py-2">
+                Invited
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <hlm-select [ngModel]="sortOption()" (ngModelChange)="setSortOption($event)">
+              <hlm-select-trigger class="w-full min-w-52 bg-card/80 sm:w-56">
+                <hlm-select-value />
+              </hlm-select-trigger>
+              <hlm-select-content>
+                @for (option of sortOptions; track option.value) {
+                  <hlm-option [value]="option.value">{{ option.label }}</hlm-option>
+                }
+              </hlm-select-content>
+            </hlm-select>
+
+            <div class="relative w-full sm:w-64">
+              <ng-icon
+                name="lucideSearch"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                hlmInput
+                type="search"
+                class="w-full bg-card/80 pl-9"
+                placeholder="Search trainings"
+                [ngModel]="searchQuery()"
+                (ngModelChange)="updateSearchQuery($event)"
+              />
+            </div>
+
+            @if (hasAdditionalInternTrainings() && activeTab() !== 'invited') {
+              <button hlmBtn type="button" variant="ghost" (click)="toggleViewAll()">
+                {{ viewAllExpanded() ? 'Show less' : 'View all' }}
+              </button>
+            }
+
+            <!-- TODO(api): Invite delivery and resend actions remain disabled until backend support exists. -->
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              [hlmDropdownMenuTrigger]="internActionsMenu"
+              aria-label="Open dashboard actions"
+            >
+              <ng-icon name="lucideEllipsis" />
+            </button>
+          </div>
+        </div>
+
+        <div hlmTabsContent="inprogress" class="mt-8">
+          @if (isLoading() && inProgressInternTrainings().length === 0) {
+            <div
+              class="grid gap-6 md:grid-cols-2 xl:grid-cols-4"
+              role="status"
+              aria-label="Loading trainings"
+            >
+              @for (_ of trainingSkeletons; track $index) {
+                <section hlmCard class="dashboard-training-card overflow-hidden border-0 shadow-lg">
+                  <hlm-skeleton class="h-48 w-full rounded-none" />
+                  <div class="space-y-4 p-5">
+                    <hlm-skeleton class="h-6 w-36" />
+                    <hlm-skeleton class="h-4 w-full" />
+                    <hlm-skeleton class="h-4 w-28" />
+                    <hlm-skeleton class="h-3 w-full rounded-full" />
+                  </div>
+                </section>
+              }
+            </div>
+          } @else if (visibleInternTrainings().length > 0) {
+            <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+              @for (training of visibleInternTrainings(); track training.id) {
+                <article
+                  hlmCard
+                  class="dashboard-training-card overflow-hidden border-0 shadow-lg"
+                  [attr.data-tone]="training.accent"
+                >
+                  <div class="relative">
+                    <img
+                      [src]="training.imageUrl"
+                      [alt]="training.imageAlt"
+                      class="dashboard-training-image h-48 w-full object-cover"
+                    />
+                    <div class="dashboard-image-overlay" aria-hidden="true"></div>
+                    <button
+                      type="button"
+                      class="dashboard-play-button absolute inset-0 flex items-center justify-center"
+                      [attr.aria-label]="'Play ' + training.title"
+                      (click)="openPreview(training)"
+                    >
+                      <span class="dashboard-play-core">
+                        <ng-icon name="lucidePlay" class="translate-x-0.5 text-base" />
+                      </span>
+                    </button>
+                  </div>
+
+                  <div hlmCardContent class="dashboard-card-panel space-y-4 p-5">
+                    <div class="space-y-2">
+                      <h3 class="text-lg font-semibold tracking-tight">{{ training.title }}</h3>
+                      @if (training.description) {
+                        <p class="text-sm leading-6 text-muted-foreground">
+                          {{ training.description }}
+                        </p>
+                      }
+                      <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <span
+                          class="dashboard-tone-chip rounded-full px-3 py-1 text-xs font-semibold"
+                        >
+                          {{ training.badgeLabel }}
+                        </span>
+                        <span>{{ training.detailLabel }}</span>
+                      </div>
+                    </div>
+
+                    <div class="space-y-2">
+                      <div
+                        class="flex items-center justify-between text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase"
+                      >
+                        <span>Progress</span>
+                        <span>{{ training.progress }}%</span>
+                      </div>
+                      <app-accent-progress-bar
+                        [value]="training.progress"
+                        [tone]="training.accent"
+                      />
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+              <div hlmEmptyHeader>
+                <div hlmEmptyMedia variant="icon">
+                  <ng-icon name="lucideSearch" />
+                </div>
+                <h3 hlmEmptyTitle>{{ inProgressEmptyState.title }}</h3>
+                <p hlmEmptyDescription>{{ inProgressEmptyState.description }}</p>
+              </div>
+            </section>
+          }
+        </div>
+
+        <div hlmTabsContent="completed" class="mt-8">
+          @if (completedInternTrainings().length > 0) {
+            <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+              @for (training of visibleInternTrainings(); track training.id) {
+                <article
+                  hlmCard
+                  class="dashboard-training-card overflow-hidden border-0 shadow-lg"
+                  [attr.data-tone]="training.accent"
+                >
+                  <div class="relative">
+                    <img
+                      [src]="training.imageUrl"
+                      [alt]="training.imageAlt"
+                      class="dashboard-training-image h-48 w-full object-cover"
+                    />
+                    <div class="dashboard-image-overlay" aria-hidden="true"></div>
+                    <button
+                      type="button"
+                      class="dashboard-play-button absolute inset-0 flex items-center justify-center"
+                      [attr.aria-label]="'Play ' + training.title"
+                      (click)="openPreview(training)"
+                    >
+                      <span class="dashboard-play-core">
+                        <ng-icon name="lucidePlay" class="translate-x-0.5 text-base" />
+                      </span>
+                    </button>
+                  </div>
+
+                  <div hlmCardContent class="dashboard-card-panel space-y-4 p-5">
+                    <div class="space-y-2">
+                      <h3 class="text-lg font-semibold tracking-tight">{{ training.title }}</h3>
+                      @if (training.description) {
+                        <p class="text-sm leading-6 text-muted-foreground">
+                          {{ training.description }}
+                        </p>
+                      }
+                      <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <span
+                          class="dashboard-tone-chip rounded-full px-3 py-1 text-xs font-semibold"
+                        >
+                          {{ training.badgeLabel }}
+                        </span>
+                        <span>{{ training.detailLabel }}</span>
+                      </div>
+                    </div>
+
+                    <div class="space-y-2">
+                      <div
+                        class="flex items-center justify-between text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase"
+                      >
+                        <span>Progress</span>
+                        <span>{{ training.progress }}%</span>
+                      </div>
+                      <app-accent-progress-bar
+                        [value]="training.progress"
+                        [tone]="training.accent"
+                      />
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+              <div hlmEmptyHeader>
+                <div hlmEmptyMedia variant="icon">
+                  <ng-icon name="lucideCheck" />
+                </div>
+                <h3 hlmEmptyTitle>{{ completedEmptyState.title }}</h3>
+                <p hlmEmptyDescription>{{ completedEmptyState.description }}</p>
+              </div>
+            </section>
+          }
+        </div>
+
+        <div hlmTabsContent="invited" class="mt-8">
+          <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+            <div hlmEmptyHeader>
+              <div hlmEmptyMedia variant="icon">
+                <ng-icon name="lucideMail" />
+              </div>
+              <h3 hlmEmptyTitle>{{ invitedEmptyState.title }}</h3>
+              <p hlmEmptyDescription>{{ invitedEmptyState.description }}</p>
+            </div>
+          </section>
+        </div>
+      </hlm-tabs>
+
+      <ng-template #internActionsMenu>
+        <hlm-dropdown-menu class="w-48">
+          <hlm-dropdown-menu-label>Dashboard actions</hlm-dropdown-menu-label>
+          <hlm-dropdown-menu-separator />
+          <button hlmDropdownMenuItem type="button" disabled>
+            <ng-icon name="lucideMail" />
+            Resend invite
+          </button>
+          <button hlmDropdownMenuItem type="button" disabled>
+            <ng-icon name="lucideCopy" />
+            Export learning log
+          </button>
+        </hlm-dropdown-menu>
+      </ng-template>
+    }
+  </main>
+</div>
+
+<hlm-dialog
+  [state]="previewTraining() ? 'open' : 'closed'"
+  (stateChanged)="handlePreviewStateChange($event)"
+>
+  <ng-template hlmDialogPortal>
+    <div hlmDialogContent class="overflow-hidden p-0 sm:max-w-3xl">
+      @if (previewTraining(); as training) {
+        <div class="border-b border-border px-6 py-4">
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1">
+              <h3 hlmDialogTitle class="text-xl font-semibold">{{ training.title }}</h3>
+              <p hlmDialogDescription class="text-sm text-muted-foreground">
+                {{ training.badgeLabel }} · {{ training.detailLabel }}
+              </p>
+            </div>
+            <button
+              hlmBtn
+              hlmDialogClose
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close preview"
+            >
+              <ng-icon name="lucideX" />
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-6 p-6">
+          <img
+            [src]="training.imageUrl"
+            [alt]="training.imageAlt"
+            class="h-56 w-full rounded-xl object-cover"
+          />
+
+          @if (training.description) {
+            <p class="text-sm leading-7 text-muted-foreground">{{ training.description }}</p>
+          }
+
+          <!-- TODO(api): Replace this placeholder with signed video URLs, checkpoints, and completion state once training/video endpoints exist. -->
+          <div
+            class="flex h-72 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/40 text-muted-foreground"
+          >
+            <div class="space-y-3 text-center">
+              <ng-icon name="lucideVideo" class="text-3xl" />
+              <div>
+                <p class="font-medium text-foreground">Video player placeholder</p>
+                <p class="text-sm">Backend-backed playback is not wired yet for this dashboard.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  </ng-template>
+</hlm-dialog>

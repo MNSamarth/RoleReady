@@ -109,7 +109,7 @@ import type { OrganizationRole } from '../../domain/organization.types';
             </hlm-form-field>
             <div class="space-y-2 pb-7">
               <label hlmLabel for="invite-role">Role</label>
-              <brn-select id="invite-role" [(ngModel)]="inviteRole" name="role">
+              <hlm-select id="invite-role" [(ngModel)]="inviteRole" name="role">
                 <hlm-select-trigger class="w-32">
                   <hlm-select-value />
                 </hlm-select-trigger>
@@ -117,7 +117,7 @@ import type { OrganizationRole } from '../../domain/organization.types';
                   <hlm-option value="member">Member</hlm-option>
                   <hlm-option value="admin">Admin</hlm-option>
                 </hlm-select-content>
-              </brn-select>
+              </hlm-select>
             </div>
             <div class="pb-7">
               <button hlmBtn type="submit" [disabled]="inviteForm.invalid || inviteSending()">

@@ -7,11 +7,24 @@ import { HlmSeparatorImports } from '@app/ui/separator';
   imports: [HlmSidebarImports, HlmSeparatorImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header class="bg-background sticky top-0 z-50 flex w-full items-center border-b">
-      <div class="flex h-(--header-height) w-full items-center gap-2 px-4">
-        <button hlmSidebarTrigger aria-label="Toggle sidebar"></button>
-        <hlm-separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
-        <h1 class="text-sm font-medium">{{ pageTitle() }}</h1>
+    <header
+      class="fixed inset-x-0 top-0 z-50"
+      style="height: var(--header-height);"
+    >
+      <div class="w-full h-full shadow-md" style="background: var(--brand-gradient);">
+        <div class="px-6 h-full flex items-center">
+          <button hlmSidebarTrigger aria-label="Toggle sidebar"></button>
+          <hlm-separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
+
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-white/95 rounded-md flex items-center justify-center shadow-sm">
+              <span class="text-primary font-bold text-sm">RR</span>
+            </div>
+            <span class="text-white text-lg font-semibold tracking-wide">
+              {{ pageTitle() }}
+            </span>
+          </div>
+        </div>
       </div>
     </header>
   `,

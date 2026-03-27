@@ -13,5 +13,6 @@ export function buildNavItems(orgSlug: string): readonly NavItem[] {
 }
 
 export function buildAdminNavItem(orgSlug: string): NavItem {
-  return { title: 'Settings', url: `/${orgSlug}/settings`, icon: 'lucideSettings' };
+  
+return { title: 'Settings', url: `/${orgSlug}/settings`, icon: 'lucideSettings' };
 }

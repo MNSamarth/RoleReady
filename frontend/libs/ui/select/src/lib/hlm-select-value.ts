@@ -1,8 +1,10 @@
 import { Directive } from '@angular/core';
+import { BrnSelectValue } from '@spartan-ng/brain/select';
 import { classes } from '@app/ui/utils';
 
 @Directive({
-	selector: 'hlm-select-value,[hlmSelectValue], brn-select-value[hlm]',
+	selector: 'hlm-select-value,[hlmSelectValue]',
+	hostDirectives: [{ directive: BrnSelectValue, inputs: ['placeholder'] }],
 })
 export class HlmSelectValue {
 	constructor() {
