@@ -22,7 +22,13 @@ interface JobAcceptedRow {
 }
 
 function isJobAccepted(row: unknown): row is JobAcceptedRow {
-  return typeof row === 'object' && row !== null && 'job_id' in row && 'status' in row && !('audio_url' in row);
+  return (
+    typeof row === 'object' &&
+    row !== null &&
+    'job_id' in row &&
+    'status' in row &&
+    !('audio_url' in row)
+  );
 }
 
 function toAudio(row: AudioRow): Audio {

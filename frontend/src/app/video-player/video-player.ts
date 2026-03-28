@@ -1,10 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -28,7 +22,6 @@ import { HlmDialogImports } from '@app/ui/dialog';
 import { HlmEmptyImports } from '@app/ui/empty';
 import { HlmIconImports } from '@app/ui/icon';
 import { HlmSkeletonImports } from '@app/ui/skeleton';
-import type { TrainingSourceKind } from '../domain/training.types';
 import { OrganizationFacade } from '../services/organization.facade';
 import { TrainingPlayerFacade } from '../services/training-player.facade';
 import { AccentProgressBar } from '../shared/ui/accent-progress-bar';
@@ -125,19 +118,23 @@ export class VideoPlayer {
     }
   }
 
-  protected projectLink(trainingId: string): readonly string[] {
+  protected projectLink(projectId: string): readonly string[] {
     const orgSlug = this.orgFacade.activeOrgSlug();
-    return orgSlug ? ['/', orgSlug, 'projects', trainingId] : ['/no-organization'];
+    return orgSlug ? ['/', orgSlug, 'projects', projectId] : ['/no-organization'];
   }
 
-  protected resourceIconName(kind: TrainingSourceKind): string {
+  protected resourceIconName(kind: string): string {
     switch (kind) {
-      case 'github':
-        return 'lucideGithub';
-      case 'jira':
-        return 'lucideGitBranch';
-      case 'confluence':
+      case 'video':
+        return 'lucidePlay';
+      case 'audio':
+        return 'lucideHeadphones';
+      case 'document':
         return 'lucideFileText';
+      case 'quiz':
+        return 'lucideClipboardCheck';
+      default:
+        return 'lucideFile';
     }
   }
 }

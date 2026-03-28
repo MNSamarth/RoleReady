@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, contentChild, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown } from '@ng-icons/lucide';
-import { BrnSelectTrigger } from '@spartan-ng/brain/select';
+import { BrnSelectTrigger, BrnSelectTriggerWrapper } from '@spartan-ng/brain/select';
 import { HlmIcon } from '@app/ui/icon';
 import { hlm } from '@app/ui/utils';
 import { cva } from 'class-variance-authority';
@@ -27,6 +27,10 @@ export const selectTriggerVariants = cva(
 	imports: [BrnSelectTrigger, NgIcon, HlmIcon],
 	providers: [provideIcons({ lucideChevronDown })],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	hostDirectives: [BrnSelectTriggerWrapper],
+	host: {
+		class: 'block',
+	},
 	template: `
 		<button [class]="_computedClass()" #button hlmInput brnSelectTrigger type="button" [attr.data-size]="size()">
 			<ng-content />

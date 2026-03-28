@@ -7,7 +7,12 @@ export type ProjectStatus =
   | 'failed';
 
 const PROJECT_STATUSES: ReadonlySet<string> = new Set<ProjectStatus>([
-  'created', 'ingesting', 'ingestion_completed', 'generating_assets', 'completed', 'failed',
+  'created',
+  'ingesting',
+  'ingestion_completed',
+  'generating_assets',
+  'completed',
+  'failed',
 ]);
 
 export function isProjectStatus(value: unknown): value is ProjectStatus {
@@ -34,6 +39,15 @@ export interface CreateProjectPayload {
   readonly githubLink?: string | null;
   readonly jiraLink?: string | null;
   readonly confluenceLink?: string | null;
+}
+
+export type ProjectAssetType = 'summary' | 'infographic' | 'mindmap' | 'audio' | 'video';
+
+export interface ProjectAsset {
+  readonly assetType: ProjectAssetType;
+  readonly title: string;
+  readonly available: boolean;
+  readonly preview: string | null;
 }
 
 export interface UpdateProjectPayload {

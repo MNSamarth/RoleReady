@@ -50,7 +50,15 @@ import type { Project } from '../../domain/project.types';
     HlmSpinnerImports,
   ],
   providers: [
-    provideIcons({ lucideArrowLeft, lucideArrowRight, lucideCheck, lucideCircleAlert, lucideRefreshCw, lucideSparkles, lucideTrash2 }),
+    provideIcons({
+      lucideArrowLeft,
+      lucideArrowRight,
+      lucideCheck,
+      lucideCircleAlert,
+      lucideRefreshCw,
+      lucideSparkles,
+      lucideTrash2,
+    }),
     JobRealtimeService,
     IngestionFacade,
   ],
@@ -230,7 +238,12 @@ import type { Project } from '../../domain/project.types';
               <h2 hlmCardTitle>Data Sync</h2>
               <p hlmCardDescription>
                 Sync data from
-                <a [href]="savedGithubLink()!" target="_blank" rel="noopener noreferrer" class="underline">
+                <a
+                  [href]="savedGithubLink()!"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="underline"
+                >
                   {{ savedGithubLink() }}
                 </a>
               </p>
@@ -267,7 +280,10 @@ import type { Project } from '../../domain/project.types';
                     }
                     @case ('completed') {
                       <div class="flex items-center gap-3">
-                        <span hlmBadge class="bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                        <span
+                          hlmBadge
+                          class="bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                        >
                           <ng-icon name="lucideCheck" />
                           Synced
                         </span>
@@ -452,7 +468,8 @@ export class ProjectSettingsPage implements OnInit {
   protected async onDelete(): Promise<void> {
     const proj = this.project();
     if (!proj) return;
-    if (!confirm(`Are you sure you want to delete "${proj.projectName}"? This cannot be undone.`)) return;
+    if (!confirm(`Are you sure you want to delete "${proj.projectName}"? This cannot be undone.`))
+      return;
 
     const error = await this.projectFacade.deleteProject(proj.id);
     if (error) {

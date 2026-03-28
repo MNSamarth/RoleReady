@@ -71,24 +71,16 @@ export class PromptFacade {
     return null;
   }
 
-  async resetPrompt(
-    projectId: string,
-    promptType: PromptType,
-  ): Promise<PromptError | null> {
+  async resetPrompt(projectId: string, promptType: PromptType): Promise<PromptError | null> {
     this.isSaving.set(true);
-    const { errorMessage } = await this.promptService.deletePrompt(
-      projectId,
-      promptType,
-    );
+    const { errorMessage } = await this.promptService.deletePrompt(projectId, promptType);
     this.isSaving.set(false);
 
     if (errorMessage) {
       return infraError(errorMessage);
     }
 
-    this.customPrompts.update((prev) =>
-      prev.filter((p) => p.promptType !== promptType),
-    );
+    this.customPrompts.update((prev) => prev.filter((p) => p.promptType !== promptType));
     return null;
   }
 }

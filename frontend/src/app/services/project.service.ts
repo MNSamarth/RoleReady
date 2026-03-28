@@ -2,6 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { ApiClient } from './api.client';
 import type {
   Project,
+  ProjectAsset,
+  ProjectAssetType,
   ProjectStatus,
   CreateProjectPayload,
   UpdateProjectPayload,
@@ -107,11 +109,28 @@ export class ProjectService {
     return { data: toProject(result.data!), errorMessage: null };
   }
 
+  // ── GET /projects/{id}/assets ────────────────────────────────────────
+  async getProjectAssets(projectId: string): Promise<ServiceResult<ProjectAsset[]>> {
+    const result = await this.api.get<
+      { asset_type: string; title: string; available: boolean; preview: string | null }[]
+    >(`/api/v1/projects/${projectId}/assets`);
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
+    }
+    return {
+      data: (result.data ?? []).map((row) => ({
+        assetType: row.asset_type as ProjectAssetType,
+        title: row.title,
+        available: row.available,
+        preview: row.preview,
+      })),
+      errorMessage: null,
+    };
+  }
+
   // ── DELETE /projects/{id} ──────────────────────────────────────────
   async deleteProject(projectId: string): Promise<ServiceResult<void>> {
-    const result = await this.api.delete<{ message: string }>(
-      `/api/v1/projects/${projectId}`,
-    );
+    const result = await this.api.delete<{ message: string }>(`/api/v1/projects/${projectId}`);
     if (result.errorMessage) {
       return { data: null, errorMessage: result.errorMessage };
     }

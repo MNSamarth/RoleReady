@@ -254,37 +254,44 @@ export const PLATFORM_FEATURES: readonly PlatformFeature[] = [
   {
     icon: 'lucideBrain',
     title: 'AI content generation',
-    description: 'Automatically produce summaries, mind maps, and learning assets from live company knowledge.',
+    description:
+      'Automatically produce summaries, mind maps, and learning assets from live company knowledge.',
   },
   {
     icon: 'lucideDatabase',
     title: 'Multi-source ingestion',
-    description: 'Sync repositories, ticket systems, docs, and wikis without building a new manual process.',
+    description:
+      'Sync repositories, ticket systems, docs, and wikis without building a new manual process.',
   },
   {
     icon: 'lucideHeadphones',
     title: 'Audio narration',
-    description: 'Turn generated content into listenable learning for commutes, async review, and reinforcement.',
+    description:
+      'Turn generated content into listenable learning for commutes, async review, and reinforcement.',
   },
   {
     icon: 'lucideBarChart3',
     title: 'Real-time progress',
-    description: 'Watch generation jobs and learner progress update continuously instead of chasing status manually.',
+    description:
+      'Watch generation jobs and learner progress update continuously instead of chasing status manually.',
   },
   {
     icon: 'lucideShield',
     title: 'Enterprise controls',
-    description: 'Keep access scoped by organization and role so knowledge stays visible to the right people only.',
+    description:
+      'Keep access scoped by organization and role so knowledge stays visible to the right people only.',
   },
   {
     icon: 'lucideZap',
     title: 'Fast pipelines',
-    description: 'Process large source sets quickly and let the system handle the heavy lifting in the background.',
+    description:
+      'Process large source sets quickly and let the system handle the heavy lifting in the background.',
   },
   {
     icon: 'lucideGlobe',
     title: 'Custom prompts',
-    description: 'Override prompts at the project level to tailor generated output to your industry and workflow.',
+    description:
+      'Override prompts at the project level to tailor generated output to your industry and workflow.',
   },
 ];
 
@@ -336,7 +343,8 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     name: 'Pro',
     price: '$99',
     period: '/mo',
-    description: 'The full operating system for growing teams that want structured onboarding at scale.',
+    description:
+      'The full operating system for growing teams that want structured onboarding at scale.',
     features: [
       'Unlimited projects',
       'Up to 50 seats',
@@ -354,7 +362,8 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     name: 'Enterprise',
     price: 'Contact us',
     period: '',
-    description: 'Custom deployment and support for large organizations with stricter requirements.',
+    description:
+      'Custom deployment and support for large organizations with stricter requirements.',
     features: [
       'Everything in Pro',
       'Unlimited seats',

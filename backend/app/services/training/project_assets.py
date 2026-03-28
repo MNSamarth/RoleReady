@@ -1,0 +1,86 @@
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class ProjectAssetSpec:
+    table_name: str
+    asset_type: str
+    title: str
+    preview_column: str
+    processed_column: str | None = "is_processed"
+
+
+PROJECT_ASSET_SPECS: tuple[ProjectAssetSpec, ...] = (
+    ProjectAssetSpec(
+        table_name="project_summary",
+        asset_type="summary",
+        title="Summary",
+        preview_column="content",
+        processed_column=None,
+    ),
+    ProjectAssetSpec(
+        table_name="project_infographic",
+        asset_type="infographic",
+        title="Infographic",
+        preview_column="infographic_text",
+    ),
+    ProjectAssetSpec(
+        table_name="project_mindmap",
+        asset_type="mindmap",
+        title="Mindmap",
+        preview_column="mermaid",
+    ),
+    ProjectAssetSpec(
+        table_name="project_audio",
+        asset_type="audio",
+        title="Audio Narration",
+        preview_column="script",
+    ),
+    ProjectAssetSpec(
+        table_name="project_video",
+        asset_type="video",
+        title="Video",
+        preview_column="prompt",
+    ),
+)
+
+
+def list_project_assets(client: Any, project_id: str) -> list[dict[str, Any]]:
+    assets: list[dict[str, Any]] = []
+
+    for spec in PROJECT_ASSET_SPECS:
+        selected_columns = ["project_id", spec.preview_column]
+        if spec.processed_column:
+            selected_columns.insert(1, spec.processed_column)
+
+        try:
+            response = (
+                client.schema("RoleReady")
+                .table(spec.table_name)
+                .select(", ".join(selected_columns))
+                .eq("project_id", project_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception:
+            continue
+
+        if not response.data:
+            continue
+
+        row = response.data[0]
+        preview_value = row.get(spec.preview_column)
+        if isinstance(preview_value, str) and len(preview_value) > 120:
+            preview_value = f"{preview_value[:120]}..."
+
+        assets.append(
+            {
+                "asset_type": spec.asset_type,
+                "title": spec.title,
+                "available": bool(row.get(spec.processed_column, True)),
+                "preview": preview_value if isinstance(preview_value, str) else None,
+            }
+        )
+
+    return assets

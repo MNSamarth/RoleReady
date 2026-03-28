@@ -19,7 +19,9 @@ interface JobAcceptedRow {
 }
 
 function isJobAccepted(row: unknown): row is JobAcceptedRow {
-  return typeof row === 'object' && row !== null && 'job_id' in row && 'status' in row && !('id' in row);
+  return (
+    typeof row === 'object' && row !== null && 'job_id' in row && 'status' in row && !('id' in row)
+  );
 }
 
 function toInfographic(row: InfographicRow): Infographic {
@@ -54,9 +56,12 @@ export class InfographicService {
   }
 
   async generateInfographic(projectId: string): Promise<ServiceResult<GenerateInfographicResult>> {
-    const result = await this.api.post<InfographicRow | JobAcceptedRow>('/api/v1/infographics/generate', {
-      project_id: projectId,
-    });
+    const result = await this.api.post<InfographicRow | JobAcceptedRow>(
+      '/api/v1/infographics/generate',
+      {
+        project_id: projectId,
+      },
+    );
 
     if (result.errorMessage) {
       return { data: null, errorMessage: result.errorMessage };

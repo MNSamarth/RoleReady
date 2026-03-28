@@ -174,8 +174,14 @@ import { OrganizationFacade } from '../../services/organization.facade';
                   @for (project of projectFacade.projects(); track project.id) {
                     <tr hlmTr class="cursor-pointer" [routerLink]="[project.id]">
                       <td hlmTd class="font-medium">{{ project.projectName }}</td>
-                      <td hlmTd class="text-muted-foreground">
-                        {{ project.projectDescription || '\u2014' }}
+                      <td
+                        hlmTd
+                        class="max-w-[16rem] !whitespace-normal align-top text-muted-foreground"
+                        [attr.title]="project.projectDescription?.trim() || null"
+                      >
+                        <p class="line-clamp-2 break-words leading-5">
+                          {{ project.projectDescription?.trim() || '—' }}
+                        </p>
                       </td>
                       <td hlmTd>
                         <span

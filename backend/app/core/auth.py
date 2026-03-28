@@ -35,6 +35,26 @@ class ProjectAccess:
     is_admin: bool
 
 
+@dataclass(frozen=True)
+class TrainingAccess:
+    user_id: str
+    training_id: str
+    project_id: str
+    organization_id: str
+    is_admin: bool
+
+
+@dataclass(frozen=True)
+class AssignmentOwnerAccess:
+    """Access for the assigned user or an org admin."""
+    user_id: str
+    assignment_id: str
+    training_id: str
+    organization_id: str
+    is_admin: bool
+    is_assignee: bool
+
+
 def _extract_bearer_token(request: Request) -> str:
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -179,8 +199,105 @@ OrganizationAdminAccess = Annotated[OrganizationAccess, Depends(require_organiza
 ProjectMemberAccess = Annotated[ProjectAccess, Depends(require_project_member_access)]
 ProjectAdminAccess = Annotated[ProjectAccess, Depends(require_project_admin_access)]
 
-# Usage pattern for new endpoints (copy/paste-friendly):
-# - Path param `{project_id}` + member check: `access: ProjectMemberAccess`
-# - Path param `{project_id}` + admin check: `access: ProjectAdminAccess`
-# - Query/body org id + member/admin check:
-#     `await authorize_organization_member(user, org_id)` / `authorize_organization_admin(...)`
+# ---------------------------------------------------------------------------
+# Training-level authorization
+# ---------------------------------------------------------------------------
+
+async def get_training_context(training_id: str) -> tuple[str, str]:
+    """Resolve training_id → (project_id, organization_id). Raises 404 if not found."""
+    client = get_service_role_client()
+    resp = (
+        client.schema("RoleReady")
+        .table("training")
+        .select("project_id")
+        .eq("id", training_id)
+        .limit(1)
+        .execute()
+    )
+    if not resp.data:
+        raise HTTPException(status_code=404, detail=f"Training {training_id} not found")
+
+    project_id = resp.data[0]["project_id"]
+    organization_id = await get_project_organization_id(project_id)
+    return project_id, organization_id
+
+
+async def require_training_member_access(
+    training_id: UUID,
+    user: CurrentUser,
+) -> TrainingAccess:
+    project_id, organization_id = await get_training_context(str(training_id))
+    await check_member_of_organization(user.user_id, organization_id)
+    return TrainingAccess(
+        user_id=user.user_id,
+        training_id=str(training_id),
+        project_id=project_id,
+        organization_id=organization_id,
+        is_admin=False,
+    )
+
+
+async def require_training_admin_access(
+    training_id: UUID,
+    user: CurrentUser,
+) -> TrainingAccess:
+    project_id, organization_id = await get_training_context(str(training_id))
+    await check_admin_for_organization(user.user_id, organization_id)
+    return TrainingAccess(
+        user_id=user.user_id,
+        training_id=str(training_id),
+        project_id=project_id,
+        organization_id=organization_id,
+        is_admin=True,
+    )
+
+
+TrainingMemberAccess = Annotated[TrainingAccess, Depends(require_training_member_access)]
+TrainingAdminAccess = Annotated[TrainingAccess, Depends(require_training_admin_access)]
+
+
+# ---------------------------------------------------------------------------
+# Assignment-level authorization (assignee or org admin)
+# ---------------------------------------------------------------------------
+
+async def require_assignment_access(
+    assignment_id: UUID,
+    user: CurrentUser,
+) -> AssignmentOwnerAccess:
+    """Allow access if user is the assignee OR an org admin."""
+    client = get_service_role_client()
+    resp = (
+        client.schema("RoleReady")
+        .table("training_assignment")
+        .select("training_id, user_id")
+        .eq("id", str(assignment_id))
+        .limit(1)
+        .execute()
+    )
+    if not resp.data:
+        raise HTTPException(status_code=404, detail=f"Assignment {assignment_id} not found")
+
+    row = resp.data[0]
+    training_id = row["training_id"]
+    assignee_id = row["user_id"]
+    is_assignee = assignee_id == user.user_id
+
+    project_id, organization_id = await get_training_context(training_id)
+
+    # Allow if assignee OR org admin
+    if is_assignee:
+        await check_member_of_organization(user.user_id, organization_id)
+    else:
+        await check_admin_for_organization(user.user_id, organization_id)
+
+    return AssignmentOwnerAccess(
+        user_id=user.user_id,
+        assignment_id=str(assignment_id),
+        training_id=training_id,
+        organization_id=organization_id,
+        is_admin=not is_assignee,
+        is_assignee=is_assignee,
+    )
+
+
+AssignmentAccess = Annotated[AssignmentOwnerAccess, Depends(require_assignment_access)]

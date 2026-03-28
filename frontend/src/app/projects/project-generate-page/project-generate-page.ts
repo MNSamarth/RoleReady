@@ -119,7 +119,9 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
           </div>
         </section>
       } @else if (!project()) {
-        <div class="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+        <div
+          class="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+        >
           <ng-icon name="lucideCircleAlert" />
           Project not found.
         </div>
@@ -187,7 +189,12 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
                 <p hlmCardDescription>What kind of content to generate.</p>
               </div>
               <div hlmCardContent>
-                <div brnRadioGroup name="outputType" [(ngModel)]="selectedOutputType" class="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                <div
+                  brnRadioGroup
+                  name="outputType"
+                  [(ngModel)]="selectedOutputType"
+                  class="grid grid-cols-2 gap-4 sm:grid-cols-3"
+                >
                   @for (option of outputOptions; track option.key) {
                     <label
                       hlmLabel
@@ -237,8 +244,8 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
                     }
                   </div>
                   <p hlmCardDescription>
-                    Customize the AI instruction for this generation type.
-                    Format rules and template variables are preserved automatically.
+                    Customize the AI instruction for this generation type. Format rules and template
+                    variables are preserved automatically.
                   </p>
                 </div>
                 <div hlmCardContent class="space-y-4">
@@ -292,7 +299,9 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
               }
             </button>
             @if (!isSupportedCombination()) {
-              <span class="text-xs text-muted-foreground">This combination is not yet supported.</span>
+              <span class="text-xs text-muted-foreground"
+                >This combination is not yet supported.</span
+              >
             }
           </div>
         </form>
@@ -324,7 +333,7 @@ export class ProjectGeneratePage implements OnInit {
 
   protected readonly activePromptType = computed<PromptType | null>(() => {
     const output = this.selectedOutputType();
-    return output ? OUTPUT_TO_PROMPT_TYPE[output] ?? null : null;
+    return output ? (OUTPUT_TO_PROMPT_TYPE[output] ?? null) : null;
   });
 
   protected readonly isPromptCustomized = computed(() => {
@@ -394,9 +403,7 @@ export class ProjectGeneratePage implements OnInit {
     return output === 'infographic' || output === 'mindmap' || output === 'audio';
   });
 
-  protected readonly canGenerate = computed(
-    () => this.isSupportedCombination(),
-  );
+  protected readonly canGenerate = computed(() => this.isSupportedCombination());
 
   async ngOnInit(): Promise<void> {
     const projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
@@ -476,11 +483,7 @@ export class ProjectGeneratePage implements OnInit {
     const projectId = this.route.snapshot.paramMap.get('projectId');
     if (!pt || !projectId) return;
 
-    const error = await this.promptFacade.savePrompt(
-      projectId,
-      pt,
-      this.editingInstruction(),
-    );
+    const error = await this.promptFacade.savePrompt(projectId, pt, this.editingInstruction());
 
     if (error) {
       this.promptSaveError.set(error.message);

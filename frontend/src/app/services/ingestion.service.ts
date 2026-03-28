@@ -1,6 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiClient } from './api.client';
-import { isJobStatus, type Job, type JobType, type StartIngestionResponse } from '../domain/ingestion.types';
+import {
+  isJobStatus,
+  type Job,
+  type JobType,
+  type StartIngestionResponse,
+} from '../domain/ingestion.types';
 import type { ServiceResult } from '../domain/service-result';
 
 interface JobRow {
@@ -62,10 +67,7 @@ export class IngestionService {
     return { data: toStartIngestionResponse(result.data!), errorMessage: null };
   }
 
-  async getProjectJobs(
-    projectId: string,
-    jobType?: JobType,
-  ): Promise<ServiceResult<Job[]>> {
+  async getProjectJobs(projectId: string, jobType?: JobType): Promise<ServiceResult<Job[]>> {
     const params = jobType ? `?job_type=${jobType}` : '';
     const result = await this.api.get<JobRow[]>(`/api/v1/jobs/${projectId}${params}`);
 

@@ -85,8 +85,6 @@ export class PromptService {
     projectId: string,
     promptType: PromptType,
   ): Promise<ServiceResult<DeleteResult>> {
-    return this.api.delete<DeleteResult>(
-      `/api/v1/prompts/${projectId}/${promptType}`,
-    );
+    return this.api.delete<DeleteResult>(`/api/v1/prompts/${projectId}/${promptType}`);
   }
 }

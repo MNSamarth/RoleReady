@@ -224,7 +224,9 @@ export class LandingPage implements AfterViewInit {
     }
 
     const currentValue = target.numericTarget * progress;
-    const numericDisplay = target.isFloat ? currentValue.toFixed(1) : String(Math.round(currentValue));
+    const numericDisplay = target.isFloat
+      ? currentValue.toFixed(1)
+      : String(Math.round(currentValue));
     return `${target.prefix}${numericDisplay}${target.suffix}`;
   }
 }

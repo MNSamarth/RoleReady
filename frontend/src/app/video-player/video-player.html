@@ -7,8 +7,8 @@
     <div class="space-y-2">
       <h1 class="text-3xl font-semibold tracking-tight text-foreground">Training Library</h1>
       <p class="max-w-3xl text-sm leading-6 text-muted-foreground">
-        Project-backed training status is now live on this page. Dedicated video playback,
-        lesson ordering, and learner progress tracking will be wired when training APIs land.
+        Project-backed training status is now live on this page. Dedicated video playback, lesson
+        ordering, and learner progress tracking will be wired when training APIs land.
       </p>
     </div>
   </header>
@@ -69,18 +69,26 @@
     <section class="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,0.9fr)]">
       <section hlmCard class="overflow-hidden border-border/70 bg-card/95 shadow-sm">
         <div hlmCardContent class="space-y-6 p-6">
-          <div class="relative overflow-hidden rounded-[1.75rem] border border-border/60 bg-slate-950">
-            <div class="absolute inset-0 bg-gradient-to-br from-[var(--dashboard-accent-ocean-start)]/30 via-transparent to-[var(--dashboard-accent-sky-end)]/20"></div>
+          <div
+            class="relative overflow-hidden rounded-[1.75rem] border border-border/60 bg-slate-950"
+          >
+            <div
+              class="absolute inset-0 bg-gradient-to-br from-[var(--dashboard-accent-ocean-start)]/30 via-transparent to-[var(--dashboard-accent-sky-end)]/20"
+            ></div>
             <img
               [src]="training.imageUrl"
               [alt]="training.imageAlt"
               class="aspect-video w-full object-cover opacity-80"
             />
 
-            <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
+            <div
+              class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+            ></div>
 
             <div class="absolute inset-x-0 top-0 flex items-start justify-between p-5">
-              <span class="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
+              <span
+                class="inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur"
+              >
                 {{ training.badgeLabel }}
               </span>
               <button
@@ -117,13 +125,34 @@
                   <p class="text-xs text-white/70">{{ training.progressHint }}</p>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button hlmBtn type="button" variant="ghost-inverse" size="icon-sm" disabled aria-label="Skip back unavailable">
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost-inverse"
+                    size="icon-sm"
+                    disabled
+                    aria-label="Skip back unavailable"
+                  >
                     <ng-icon name="lucideSkipBack" />
                   </button>
-                  <button hlmBtn type="button" variant="ghost-inverse" size="icon-sm" disabled aria-label="Captions unavailable">
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost-inverse"
+                    size="icon-sm"
+                    disabled
+                    aria-label="Captions unavailable"
+                  >
                     <ng-icon name="lucideSubtitles" />
                   </button>
-                  <button hlmBtn type="button" variant="ghost-inverse" size="icon-sm" disabled aria-label="Settings unavailable">
+                  <button
+                    hlmBtn
+                    type="button"
+                    variant="ghost-inverse"
+                    size="icon-sm"
+                    disabled
+                    aria-label="Settings unavailable"
+                  >
                     <ng-icon name="lucideSettings" />
                   </button>
                 </div>
@@ -147,7 +176,12 @@
                   <ng-icon name="lucidePlay" />
                   Preview training
                 </button>
-                <a hlmBtn variant="outline" size="lg" [routerLink]="projectLink(training.id)">
+                <a
+                  hlmBtn
+                  variant="outline"
+                  size="lg"
+                  [routerLink]="projectLink(training.projectId)"
+                >
                   <ng-icon name="lucideExternalLink" />
                   Open project
                 </a>
@@ -199,9 +233,7 @@
         <section hlmCard class="border-border/70 shadow-sm">
           <div hlmCardHeader class="space-y-1">
             <h3 hlmCardTitle>Up Next</h3>
-            <p hlmCardDescription>
-              Other project-backed trainings in this organization.
-            </p>
+            <p hlmCardDescription>Other project-backed trainings in this organization.</p>
           </div>
           <div hlmCardContent class="space-y-3">
             @if (upNextTrainings().length > 0) {
@@ -229,7 +261,9 @@
                         </p>
                       </div>
                       <div class="space-y-2">
-                        <div class="flex items-center justify-between gap-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                        <div
+                          class="flex items-center justify-between gap-3 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground"
+                        >
                           <span>{{ queuedTraining.badgeLabel }}</span>
                           <span>{{ queuedTraining.progress }}%</span>
                         </div>
@@ -243,7 +277,10 @@
                 </button>
               }
             } @else {
-              <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+              <section
+                hlmEmpty
+                class="rounded-2xl border border-dashed border-border/80 bg-card/70"
+              >
                 <div hlmEmptyHeader>
                   <div hlmEmptyMedia variant="icon">
                     <ng-icon name="lucidePlay" />
@@ -261,9 +298,7 @@
         <section hlmCard class="border-border/70 shadow-sm">
           <div hlmCardHeader class="space-y-1">
             <h3 hlmCardTitle>Connected Resources</h3>
-            <p hlmCardDescription>
-              Live source links inherited from the backing project.
-            </p>
+            <p hlmCardDescription>Live source links inherited from the backing project.</p>
           </div>
           <div hlmCardContent class="space-y-3">
             @if (training.resources.length > 0) {
@@ -277,7 +312,7 @@
                   rel="noreferrer"
                 >
                   <span class="flex items-center gap-3 text-left">
-                    <ng-icon [name]="resourceIconName(resource.kind)" />
+                    <ng-icon name="lucideFile" />
                     <span class="space-y-1">
                       <span class="block text-sm font-medium">{{ resource.label }}</span>
                       <span class="block text-xs text-muted-foreground">{{ resource.href }}</span>
@@ -287,7 +322,10 @@
                 </a>
               }
             } @else {
-              <section hlmEmpty class="rounded-2xl border border-dashed border-border/80 bg-card/70">
+              <section
+                hlmEmpty
+                class="rounded-2xl border border-dashed border-border/80 bg-card/70"
+              >
                 <div hlmEmptyHeader>
                   <div hlmEmptyMedia variant="icon">
                     <ng-icon name="lucideFileText" />
@@ -354,7 +392,9 @@
           </div>
 
           <!-- TODO(api): Replace this preview placeholder with signed media playback URLs, timed captions, and checkpoint mutations once training/video APIs exist. -->
-          <div class="flex aspect-video items-center justify-center rounded-3xl border border-dashed border-border bg-muted/40">
+          <div
+            class="flex aspect-video items-center justify-center rounded-3xl border border-dashed border-border bg-muted/40"
+          >
             <div class="space-y-3 text-center">
               <button
                 hlmBtn

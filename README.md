@@ -202,34 +202,81 @@ The app will be available at `http://localhost:4200`
 
 ## API Overview
 
+### Projects & Assets
+
 | Route | Auth | Description |
 |-------|------|-------------|
 | `GET /health` | No | Health check |
-| `POST /api/v1/projects/` | Yes | Create project + trigger pipeline |
-| `GET /api/v1/projects/` | Yes | List projects for organization |
-| `GET /api/v1/projects/{project_id}` | Yes | Get single project |
-| `PUT /api/v1/projects/{project_id}` | Yes | Update project |
-| `DELETE /api/v1/projects/{project_id}` | Yes | Delete project |
-| `POST /api/v1/projects/{project_id}/documents` | Yes | Upload single document |
-| `POST /api/v1/projects/{project_id}/documents/bulk` | Yes | Upload multiple documents |
-| `GET /api/v1/projects/{project_id}/documents` | Yes | List documents for project |
-| `POST /api/v1/ingestion/github` | Yes | Trigger GitHub repo ingestion |
-| `POST /api/v1/ingestion/documents` | Yes | Trigger Document ingestion |
-| `POST /api/v1/ingestion/jira` | Yes | Trigger Jira ingestion |
-| `POST /api/v1/ingestion/confluence` | Yes | Trigger Confluence ingestion |
-| `GET /api/v1/infographics/{project_id}` | Yes | Get infographic for project |
-| `POST /api/v1/infographics/generate` | Yes | Generate infographic (admin) |
-| `GET /api/v1/jobs/{project_id}` | Yes | List jobs for project |
-| `GET /api/v1/mindmap/{project_id}` | Yes | Get mindmap for project |
-| `POST /api/v1/mindmap/generate` | Yes | Generate mindmap (admin) |
-| `GET /api/v1/prompts/defaults` | Yes | Get default prompts |
-| `GET /api/v1/prompts/{project_id}` | Yes | Get prompts for project |
-| `PUT /api/v1/prompts/` | Yes | Create or update prompt (admin) |
-| `DELETE /api/v1/prompts/{project_id}/{prompt_type}` | Yes | Delete prompt override (admin) |
-| `POST /api/v1/summarization/generate` | Yes | Generate project summary from embeddings |
-| `GET /api/v1/summarization/{project_id}` | Yes | Retrieve existing project summary |
-| `GET /api/v1/tts/{project_id}` | Yes | Get audio for project |
-| `POST /api/v1/tts/generate` | Yes | Generate TTS audio (admin) |
+| `POST /api/v1/projects/` | Admin | Create project + trigger pipeline |
+| `GET /api/v1/projects/` | Member | List projects for organization |
+| `GET /api/v1/projects/{project_id}` | Member | Get single project |
+| `PUT /api/v1/projects/{project_id}` | Admin | Update project |
+| `DELETE /api/v1/projects/{project_id}` | Admin | Delete project |
+| `GET /api/v1/projects/{project_id}/assets` | Member | List available generated assets for project |
+| `POST /api/v1/projects/{project_id}/trainings` | Admin | Create training from project with modules and assignments |
+| `POST /api/v1/projects/{project_id}/documents` | Admin | Upload single document |
+| `POST /api/v1/projects/{project_id}/documents/bulk` | Admin | Upload multiple documents |
+| `GET /api/v1/projects/{project_id}/documents` | Member | List documents for project |
+
+### Data Ingestion
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `POST /api/v1/ingestion/github` | Admin | Trigger GitHub repo ingestion |
+| `POST /api/v1/ingestion/documents` | Admin | Trigger document ingestion |
+| `POST /api/v1/ingestion/jira` | Admin | Trigger Jira ingestion |
+| `POST /api/v1/ingestion/confluence` | Admin | Trigger Confluence ingestion |
+
+### AI Content Generation
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `GET /api/v1/infographics/{project_id}` | Member | Get infographic for project |
+| `POST /api/v1/infographics/generate` | Admin | Generate infographic |
+| `GET /api/v1/mindmap/{project_id}` | Member | Get mindmap for project |
+| `POST /api/v1/mindmap/generate` | Admin | Generate mindmap |
+| `POST /api/v1/summarization/generate` | Admin | Generate project summary from embeddings |
+| `GET /api/v1/summarization/{project_id}` | Member | Retrieve existing project summary |
+| `GET /api/v1/tts/{project_id}` | Member | Get audio for project |
+| `POST /api/v1/tts/generate` | Admin | Generate TTS audio |
+
+### Training System
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `POST /api/v1/trainings/` | Admin | Create training |
+| `GET /api/v1/trainings/` | Member | List trainings (filter by `project_id` or `organization_id`) |
+| `GET /api/v1/trainings/{training_id}` | Member | Get training detail |
+| `GET /api/v1/trainings/{training_id}/overview` | Member | Get training with modules, assignments, and viewer progress |
+| `PUT /api/v1/trainings/{training_id}` | Admin | Update training |
+| `DELETE /api/v1/trainings/{training_id}` | Admin | Delete training |
+| `POST /api/v1/trainings/{training_id}/modules` | Admin | Add module to training |
+| `GET /api/v1/trainings/{training_id}/modules` | Member | List modules for training |
+| `PUT /api/v1/trainings/{training_id}/modules/{module_id}` | Admin | Update module |
+| `DELETE /api/v1/trainings/{training_id}/modules/{module_id}` | Admin | Delete module |
+| `PUT /api/v1/trainings/{training_id}/modules/reorder` | Admin | Reorder modules |
+| `POST /api/v1/trainings/{training_id}/assignments` | Admin | Assign user to training |
+| `GET /api/v1/trainings/{training_id}/assignments` | Admin | List assignments with user profiles and progress |
+
+### Assignments & Progress
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `GET /api/v1/assignments/{assignment_id}` | Assignee/Admin | Get assignment detail with progress |
+| `PUT /api/v1/assignments/{assignment_id}` | Assignee/Admin | Update assignment status |
+| `DELETE /api/v1/assignments/{assignment_id}` | Admin | Delete assignment |
+| `GET /api/v1/assignments/{assignment_id}/progress` | Assignee/Admin | Get all module progress for assignment |
+| `PUT /api/v1/assignments/{assignment_id}/modules/{module_id}/progress` | Assignee/Admin | Update module progress (complete, set score, etc.) |
+
+### Prompts & Jobs
+
+| Route | Auth | Description |
+|-------|------|-------------|
+| `GET /api/v1/prompts/defaults` | Member | Get default prompts |
+| `GET /api/v1/prompts/{project_id}` | Member | Get prompts for project |
+| `PUT /api/v1/prompts/` | Admin | Create or update prompt |
+| `DELETE /api/v1/prompts/{project_id}/{prompt_type}` | Admin | Delete prompt override |
+| `GET /api/v1/jobs/{project_id}` | Member | List jobs for project |
 
 All authenticated endpoints require: `Authorization: Bearer <supabase-access-token>`
 

@@ -36,8 +36,11 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectUpdate,
 )
+from app.schemas.training import TrainingCreateFromProject, TrainingResponse
 from app.services.job_tracker import update_job_status
 from app.services.pipeline_service import run_project_pipeline
+from app.services.training.commands import create_training_from_project
+from app.services.training.project_assets import list_project_assets as resolve_project_assets
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -307,6 +310,53 @@ async def delete_project(access: ProjectAdminAccess):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# Project assets discovery
+# ---------------------------------------------------------------------------
+
+class ProjectAssetResponse(BaseModel):
+    asset_type: str
+    title: str
+    available: bool
+    preview: str | None = None
+
+
+@router.get("/{project_id}/assets", response_model=List[ProjectAssetResponse])
+async def list_project_assets(access: ProjectMemberAccess):
+    """List which generated assets are available for a project."""
+    supabase = get_service_role_client()
+    return [
+        ProjectAssetResponse(**asset)
+        for asset in resolve_project_assets(supabase, access.project_id)
+    ]
+
+
+@router.post("/{project_id}/trainings", response_model=TrainingResponse)
+async def create_project_training(
+    project_id: str,
+    body: TrainingCreateFromProject,
+    access: ProjectAdminAccess,
+):
+    """Create a project-scoped training, modules, assignments, and initial status in one command."""
+    if access.project_id != project_id:
+        raise HTTPException(status_code=403, detail="Project access mismatch")
+
+    supabase = get_service_role_client()
+    training = create_training_from_project(
+        supabase,
+        project_id=access.project_id,
+        organization_id=access.organization_id,
+        created_by=access.user_id,
+        title=body.title,
+        description=body.description,
+        due_date=body.due_date,
+        asset_types=[asset_type for asset_type in body.asset_types],
+        assignee_ids=[str(assignee_id) for assignee_id in body.assignee_ids],
+        publish=body.publish,
+    )
+    return TrainingResponse(**training)
 
 
 # ---------------------------------------------------------------------------

@@ -21,7 +21,8 @@ export class ExportService {
    */
   downloadSvgFromDom(containerSelector: string, filename: string): void {
     const container = document.querySelector(containerSelector);
-    const svg = container?.querySelector('svg') ?? document.querySelector(containerSelector + ' svg');
+    const svg =
+      container?.querySelector('svg') ?? document.querySelector(containerSelector + ' svg');
     if (!svg) {
       throw new Error('SVG element not found in the DOM.');
     }

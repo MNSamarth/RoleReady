@@ -7,10 +7,7 @@ import { HlmSeparatorImports } from '@app/ui/separator';
   imports: [HlmSidebarImports, HlmSeparatorImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header
-      class="fixed inset-x-0 top-0 z-50"
-      style="height: var(--header-height);"
-    >
+    <header class="fixed inset-x-0 top-0 z-50" style="height: var(--header-height);">
       <div class="w-full h-full shadow-md" style="background: var(--brand-gradient);">
         <div class="px-6 h-full flex items-center">
           <button hlmSidebarTrigger aria-label="Toggle sidebar"></button>

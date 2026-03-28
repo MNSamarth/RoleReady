@@ -17,6 +17,7 @@ import {
   lucideCircleAlert,
   lucideDownload,
   lucideExternalLink,
+  lucidePlus,
   lucideSettings,
   lucideX,
 } from '@ng-icons/lucide';
@@ -30,8 +31,11 @@ import { HlmIconImports } from '@app/ui/icon';
 import { HlmItemImports } from '@app/ui/item';
 import { HlmSkeletonImports } from '@app/ui/skeleton';
 import { HlmSpinnerImports } from '@app/ui/spinner';
+import { HlmTableImports } from '@app/ui/table';
 import { ProjectFacade } from '../../services/project.facade';
 import { OrganizationFacade } from '../../services/organization.facade';
+import { TrainingFacade } from '../../services/training.facade';
+import type { TrainingSummary } from '../../domain/training.types';
 import { InfographicFacade } from '../../services/infographic.facade';
 import { MindmapFacade } from '../../services/mindmap.facade';
 import { AudioFacade } from '../../services/audio.facade';
@@ -54,6 +58,7 @@ import { ExportService } from '../../services/export.service';
     HlmItemImports,
     HlmSkeletonImports,
     HlmSpinnerImports,
+    HlmTableImports,
   ],
   providers: [
     provideIcons({
@@ -62,6 +67,7 @@ import { ExportService } from '../../services/export.service';
       lucideCircleAlert,
       lucideDownload,
       lucideExternalLink,
+      lucidePlus,
       lucideSettings,
       lucideX,
     }),
@@ -80,10 +86,16 @@ import { ExportService } from '../../services/export.service';
             Back to projects
           </a>
           @if (isAdmin() && project()) {
-            <a hlmBtn variant="outline" size="sm" [routerLink]="['settings']">
-              <ng-icon name="lucideSettings" />
-              Settings
-            </a>
+            <div class="flex items-center gap-2">
+              <a hlmBtn variant="default" size="sm" [routerLink]="['trainings', 'new']">
+                <ng-icon name="lucidePlus" />
+                Create Training
+              </a>
+              <a hlmBtn variant="outline" size="sm" [routerLink]="['settings']">
+                <ng-icon name="lucideSettings" />
+                Settings
+              </a>
+            </div>
           }
         </div>
         @if (project(); as proj) {
@@ -97,7 +109,7 @@ import { ExportService } from '../../services/export.service';
                 {{ statusLabel(proj.status) }}
               </span>
             </div>
-              @if (hasIntegrations()) {
+            @if (hasIntegrations()) {
               <div class="flex flex-wrap items-center gap-1.5">
                 @if (proj.githubLink) {
                   <a
@@ -147,6 +159,46 @@ import { ExportService } from '../../services/export.service';
           </div>
         }
       </header>
+
+      <!-- Trainings -->
+      @if (projectTrainings().length > 0) {
+        <section>
+          <h2 class="text-sm font-semibold text-muted-foreground mb-2">
+            Trainings ({{ projectTrainings().length }})
+          </h2>
+          <table hlmTable class="w-full">
+            <thead>
+              <tr hlmTrow>
+                <th hlmTh>Title</th>
+                <th hlmTh class="w-24 text-center">Status</th>
+                <th hlmTh class="w-36 text-right">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of projectTrainings(); track t.id) {
+                <tr
+                  hlmTrow
+                  class="cursor-pointer hover:bg-muted/50"
+                  [routerLink]="['trainings', t.id]"
+                >
+                  <td hlmTd class="font-medium">{{ t.title }}</td>
+                  <td hlmTd class="text-center">
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
+                      [class]="trainingStatusClass(t.status)"
+                    >
+                      {{ t.status }}
+                    </span>
+                  </td>
+                  <td hlmTd class="text-right text-muted-foreground text-xs">
+                    {{ formatDate(t.createdAt) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
 
       <hr />
 
@@ -248,20 +300,34 @@ import { ExportService } from '../../services/export.service';
               <div hlmAlert variant="destructive" class="flex items-start justify-between">
                 <div class="flex items-start gap-2">
                   <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
-                  <p hlmAlertDescription>{{ infographicFacade.generationError() ?? 'Infographic generation failed.' }}</p>
+                  <p hlmAlertDescription>
+                    {{ infographicFacade.generationError() ?? 'Infographic generation failed.' }}
+                  </p>
                 </div>
-                <button hlmBtn variant="ghost" size="icon-sm" (click)="infographicFacade.dismissError()" aria-label="Dismiss error">
+                <button
+                  hlmBtn
+                  variant="ghost"
+                  size="icon-sm"
+                  (click)="infographicFacade.dismissError()"
+                  aria-label="Dismiss error"
+                >
                   <ng-icon name="lucideX" />
                 </button>
               </div>
             } @else if (infographicFacade.infographic(); as info) {
               @if (infographicFacade.isGenerating()) {
-                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                <div
+                  class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
+                >
                   <hlm-spinner class="text-xs" />
                   <span class="text-xs text-muted-foreground">Regenerating infographic...</span>
                 </div>
               }
-              <div [class.opacity-50]="infographicFacade.isGenerating()" [class.pointer-events-none]="infographicFacade.isGenerating()" class="transition-opacity">
+              <div
+                [class.opacity-50]="infographicFacade.isGenerating()"
+                [class.pointer-events-none]="infographicFacade.isGenerating()"
+                class="transition-opacity"
+              >
                 <div class="flex flex-wrap gap-4">
                   @if (info.imageUrl) {
                     <hlm-dialog>
@@ -320,12 +386,20 @@ import { ExportService } from '../../services/export.service';
                 <div>
                   <p class="text-sm font-medium">
                     @switch (infographicFacade.generationStatus()) {
-                      @case ('pending') { Queued — waiting to start... }
-                      @case ('running') { Generating infographic... }
-                      @default { Processing... }
+                      @case ('pending') {
+                        Queued — waiting to start...
+                      }
+                      @case ('running') {
+                        Generating infographic...
+                      }
+                      @default {
+                        Processing...
+                      }
                     }
                   </p>
-                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                  <p class="text-xs text-muted-foreground">
+                    This updates automatically when ready.
+                  </p>
                 </div>
               </div>
             } @else {
@@ -377,20 +451,34 @@ import { ExportService } from '../../services/export.service';
               <div hlmAlert variant="destructive" class="flex items-start justify-between">
                 <div class="flex items-start gap-2">
                   <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
-                  <p hlmAlertDescription>{{ mindmapFacade.generationError() ?? 'Mindmap generation failed.' }}</p>
+                  <p hlmAlertDescription>
+                    {{ mindmapFacade.generationError() ?? 'Mindmap generation failed.' }}
+                  </p>
                 </div>
-                <button hlmBtn variant="ghost" size="icon-sm" (click)="mindmapFacade.dismissError()" aria-label="Dismiss error">
+                <button
+                  hlmBtn
+                  variant="ghost"
+                  size="icon-sm"
+                  (click)="mindmapFacade.dismissError()"
+                  aria-label="Dismiss error"
+                >
                   <ng-icon name="lucideX" />
                 </button>
               </div>
             } @else if (mindmapFacade.svg(); as svg) {
               @if (mindmapFacade.isGenerating()) {
-                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                <div
+                  class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
+                >
                   <hlm-spinner class="text-xs" />
                   <span class="text-xs text-muted-foreground">Regenerating mindmap...</span>
                 </div>
               }
-              <div [class.opacity-50]="mindmapFacade.isGenerating()" [class.pointer-events-none]="mindmapFacade.isGenerating()" class="transition-opacity">
+              <div
+                [class.opacity-50]="mindmapFacade.isGenerating()"
+                [class.pointer-events-none]="mindmapFacade.isGenerating()"
+                class="transition-opacity"
+              >
                 <div
                   id="mindmap-svg-container"
                   class="relative h-[28rem] overflow-hidden rounded-md border bg-background touch-none"
@@ -403,19 +491,46 @@ import { ExportService } from '../../services/export.service';
                   (pointercancel)="onMindmapPointerUp($event)"
                   (pointerleave)="onMindmapPointerUp($event)"
                 >
-                  <div class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm" (pointerdown)="$event.stopPropagation()">
-                    <button hlmBtn type="button" variant="outline" size="sm" (click)="zoomOutMindmap()" aria-label="Zoom out">
+                  <div
+                    class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm"
+                    (pointerdown)="$event.stopPropagation()"
+                  >
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      (click)="zoomOutMindmap()"
+                      aria-label="Zoom out"
+                    >
                       -
                     </button>
-                    <button hlmBtn type="button" variant="outline" size="sm" (click)="zoomInMindmap()" aria-label="Zoom in">
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      (click)="zoomInMindmap()"
+                      aria-label="Zoom in"
+                    >
                       +
                     </button>
-                    <button hlmBtn type="button" variant="outline" size="sm" (click)="resetMindmapViewport()">
+                    <button
+                      hlmBtn
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      (click)="resetMindmapViewport()"
+                    >
                       Reset
                     </button>
                     <span class="text-xs text-muted-foreground">{{ mindmapZoomPercent() }}%</span>
                   </div>
-                  <div class="origin-top-left p-3 select-none will-change-transform" [style.transform]="mindmapTransform()" [innerHTML]="svg"></div>
+                  <div
+                    class="origin-top-left p-3 select-none will-change-transform"
+                    [style.transform]="mindmapTransform()"
+                    [innerHTML]="svg"
+                  ></div>
                 </div>
                 <p class="mt-2 text-xs text-muted-foreground">
                   Retrieved {{ mindmapFacade.mindmap()?.retrievedCount ?? 0 }} context chunks.
@@ -430,12 +545,20 @@ import { ExportService } from '../../services/export.service';
                 <div>
                   <p class="text-sm font-medium">
                     @switch (mindmapFacade.generationStatus()) {
-                      @case ('pending') { Queued — waiting to start... }
-                      @case ('running') { Generating mindmap... }
-                      @default { Processing... }
+                      @case ('pending') {
+                        Queued — waiting to start...
+                      }
+                      @case ('running') {
+                        Generating mindmap...
+                      }
+                      @default {
+                        Processing...
+                      }
                     }
                   </p>
-                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                  <p class="text-xs text-muted-foreground">
+                    This updates automatically when ready.
+                  </p>
                 </div>
               </div>
             } @else {
@@ -473,7 +596,11 @@ import { ExportService } from '../../services/export.service';
                   aria-label="Download audio"
                 >
                   <ng-icon name="lucideDownload" />
-                  {{ isExportingAudio() ? 'Downloading...' : 'Download ' + (audioFacade.audio()?.format?.toUpperCase() ?? 'Audio') }}
+                  {{
+                    isExportingAudio()
+                      ? 'Downloading...'
+                      : 'Download ' + (audioFacade.audio()?.format?.toUpperCase() ?? 'Audio')
+                  }}
                 </button>
               }
             </div>
@@ -487,38 +614,53 @@ import { ExportService } from '../../services/export.service';
               <div hlmAlert variant="destructive" class="flex items-start justify-between">
                 <div class="flex items-start gap-2">
                   <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
-                  <p hlmAlertDescription>{{ audioFacade.generationError() ?? 'Audio generation failed.' }}</p>
+                  <p hlmAlertDescription>
+                    {{ audioFacade.generationError() ?? 'Audio generation failed.' }}
+                  </p>
                 </div>
-                <button hlmBtn variant="ghost" size="icon-sm" (click)="audioFacade.dismissError()" aria-label="Dismiss error">
+                <button
+                  hlmBtn
+                  variant="ghost"
+                  size="icon-sm"
+                  (click)="audioFacade.dismissError()"
+                  aria-label="Dismiss error"
+                >
                   <ng-icon name="lucideX" />
                 </button>
               </div>
             } @else if (audioFacade.audio(); as audio) {
               @if (audioFacade.isGenerating()) {
-                <div class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
+                <div
+                  class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
+                >
                   <hlm-spinner class="text-xs" />
                   <span class="text-xs text-muted-foreground">Regenerating audio...</span>
                 </div>
               }
-              <div [class.opacity-50]="audioFacade.isGenerating()" [class.pointer-events-none]="audioFacade.isGenerating()" class="transition-opacity">
+              <div
+                [class.opacity-50]="audioFacade.isGenerating()"
+                [class.pointer-events-none]="audioFacade.isGenerating()"
+                class="transition-opacity"
+              >
                 @if (audio.audioUrl) {
                   <audio controls preload="metadata" class="w-full">
                     <source [src]="audio.audioUrl" [type]="audioMimeType(audio.format)" />
                     Your browser does not support the audio element.
                   </audio>
                   <p class="mt-2 text-xs text-muted-foreground">
-                    Voice: {{ audio.voice }} &middot; Model: {{ audio.model }} &middot; Format: {{ audio.format }}
+                    Voice: {{ audio.voice }} &middot; Model: {{ audio.model }} &middot; Format:
+                    {{ audio.format }}
                   </p>
                   @if (audio.script) {
                     <details class="mt-4">
                       <summary class="cursor-pointer text-sm font-medium">Narration script</summary>
-                      <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground">{{ audio.script }}</p>
+                      <p class="mt-2 whitespace-pre-line text-sm text-muted-foreground">
+                        {{ audio.script }}
+                      </p>
                     </details>
                   }
                 } @else {
-                  <p class="text-sm text-muted-foreground py-2">
-                    Audio is being processed.
-                  </p>
+                  <p class="text-sm text-muted-foreground py-2">Audio is being processed.</p>
                 }
               </div>
             } @else if (audioFacade.isGenerating()) {
@@ -527,12 +669,20 @@ import { ExportService } from '../../services/export.service';
                 <div>
                   <p class="text-sm font-medium">
                     @switch (audioFacade.generationStatus()) {
-                      @case ('pending') { Queued — waiting to start... }
-                      @case ('running') { Generating audio... }
-                      @default { Processing... }
+                      @case ('pending') {
+                        Queued — waiting to start...
+                      }
+                      @case ('running') {
+                        Generating audio...
+                      }
+                      @default {
+                        Processing...
+                      }
                     }
                   </p>
-                  <p class="text-xs text-muted-foreground">This updates automatically when ready.</p>
+                  <p class="text-xs text-muted-foreground">
+                    This updates automatically when ready.
+                  </p>
                 </div>
               </div>
             } @else {
@@ -567,7 +717,6 @@ import { ExportService } from '../../services/export.service';
               <p class="text-sm text-muted-foreground">
                 TODO: No slide has been generated for this project yet.
               </p>
-
             </div>
           </div>
         </section>
@@ -587,7 +736,6 @@ import { ExportService } from '../../services/export.service';
               <p class="text-sm text-muted-foreground">
                 TODO: No slide has been generated for this project yet.
               </p>
-
             </div>
           </div>
         </section>
@@ -602,6 +750,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
 
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
+  private readonly trainingFacade = inject(TrainingFacade);
   protected readonly infographicFacade = inject(InfographicFacade);
   protected readonly mindmapFacade = inject(MindmapFacade);
   protected readonly audioFacade = inject(AudioFacade);
@@ -633,6 +782,11 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       `translate(${this.mindmapOffsetX()}px, ${this.mindmapOffsetY()}px) scale(${this.mindmapScale()})`,
   );
   protected readonly mindmapZoomPercent = computed(() => Math.round(this.mindmapScale() * 100));
+
+  protected readonly projectTrainings = computed<readonly TrainingSummary[]>(() => {
+    const projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
+    return this.trainingFacade.projectTrainings(projectId);
+  });
 
   protected readonly project = computed(() => {
     const projectId = this.route.snapshot.paramMap.get('projectId');
@@ -693,6 +847,8 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
         this.subscribeToProjectChanges(cached.id);
       }
     }
+
+    void this.trainingFacade.ensureProjectTrainings(projectId);
 
     const refreshError = await this.projectFacade.refreshProject(projectId);
     this.isLoading.set(false);
@@ -756,7 +912,11 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     }
   }
 
-  private async syncProjectUi(project: { id: string; status: string; githubLink?: string | null }): Promise<void> {
+  private async syncProjectUi(project: {
+    id: string;
+    status: string;
+    githubLink?: string | null;
+  }): Promise<void> {
     if (!this.isPipelineRunning(project.status, !!project.githubLink)) {
       this.infographicError.set(null);
       this.mindmapError.set(null);
@@ -940,6 +1100,15 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     return classes[status] ?? 'bg-gray-100 text-gray-700';
   }
 
+  protected trainingStatusClass(status: string): string {
+    const classes: Record<string, string> = {
+      draft: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+      published: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+      archived: 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',
+    };
+    return classes[status] ?? 'bg-gray-100 text-gray-700';
+  }
+
   protected audioMimeType(format: string): string {
     const types: Record<string, string> = {
       mp3: 'audio/mpeg',
@@ -1000,7 +1169,10 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   }
 
   private slugify(name: string): string {
-    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
   }
 
   protected formatDate(iso: string): string {

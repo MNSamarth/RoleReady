@@ -1,15 +1,14 @@
 import type { TrainingAccentTone } from '../domain/training-presentation';
-import type { TrainingSourceKind } from '../domain/training.types';
 
 export interface TrainingPlayerResourceViewModel {
   readonly id: string;
-  readonly kind: TrainingSourceKind;
   readonly label: string;
   readonly href: string;
 }
 
 export interface TrainingPlayerViewModel {
   readonly id: string;
+  readonly projectId: string;
   readonly title: string;
   readonly description: string;
   readonly badgeLabel: string;
@@ -31,13 +30,12 @@ export interface TrainingPlayerEmptyStateViewModel {
 }
 
 export const TRAINING_LIBRARY_EMPTY_STATE: TrainingPlayerEmptyStateViewModel = {
-  title: 'No project-backed training flows yet',
-  description:
-    'Create a project and connect at least one source so the training library can reflect live pipeline progress.',
+  title: 'No trainings yet',
+  description: 'Create a training from a project to build a curriculum with modules for your team.',
 };
 
 export const TRAINING_RESOURCES_EMPTY_STATE: TrainingPlayerEmptyStateViewModel = {
-  title: 'No linked resources yet',
+  title: 'No modules yet',
   description:
-    'Connected GitHub, Jira, or Confluence links will appear here until dedicated training resource endpoints exist.',
+    'Training modules such as videos, documents, and quizzes will appear here once added.',
 };

@@ -1,11 +1,25 @@
-export type JobType = 'github_ingestion' | 'document_ingestion' | 'infographic_generation' | 'mindmap_generation' | 'tts_generation';
+export type JobType =
+  | 'github_ingestion'
+  | 'document_ingestion'
+  | 'infographic_generation'
+  | 'mindmap_generation'
+  | 'tts_generation';
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type GenerationStatus = 'idle' | JobStatus;
 
 const JOB_TYPES: ReadonlySet<string> = new Set<JobType>([
-  'github_ingestion', 'document_ingestion', 'infographic_generation', 'mindmap_generation', 'tts_generation',
+  'github_ingestion',
+  'document_ingestion',
+  'infographic_generation',
+  'mindmap_generation',
+  'tts_generation',
 ]);
-const JOB_STATUSES: ReadonlySet<string> = new Set<JobStatus>(['pending', 'running', 'completed', 'failed']);
+const JOB_STATUSES: ReadonlySet<string> = new Set<JobStatus>([
+  'pending',
+  'running',
+  'completed',
+  'failed',
+]);
 
 export function isJobType(value: string): value is JobType {
   return JOB_TYPES.has(value);

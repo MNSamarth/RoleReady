@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { HlmProgressImports } from '@app/ui/progress';
 import type { TrainingAccentTone } from '../../domain/training-presentation';
 
+type AccentProgressBarSize = 'sm' | 'md';
+
 @Component({
   selector: 'app-accent-progress-bar',
   imports: [HlmProgressImports],
@@ -10,7 +12,7 @@ import type { TrainingAccentTone } from '../../domain/training-presentation';
     class: 'block w-full',
   },
   template: `
-    <hlm-progress class="accent-progress h-3 w-full" [value]="value()">
+    <hlm-progress [class]="progressClass()" [value]="value()">
       <hlm-progress-indicator [style.background]="indicatorBackground()" />
     </hlm-progress>
   `,
@@ -23,6 +25,11 @@ import type { TrainingAccentTone } from '../../domain/training-presentation';
 export class AccentProgressBar {
   readonly value = input.required<number>();
   readonly tone = input<TrainingAccentTone>('ocean');
+  readonly size = input<AccentProgressBarSize>('md');
+
+  protected readonly progressClass = computed(() =>
+    this.size() === 'sm' ? 'accent-progress h-2.5 w-full' : 'accent-progress h-3 w-full',
+  );
 
   protected readonly indicatorBackground = computed(
     () =>

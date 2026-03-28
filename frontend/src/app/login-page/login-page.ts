@@ -1,5 +1,5 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { HlmButtonImports } from '@app/ui/button';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AuthFacade } from '../services/auth.facade';
 
 /**
@@ -12,9 +12,10 @@ import { AuthFacade } from '../services/auth.facade';
  */
 @Component({
   selector: 'app-login-page',
-  imports: [HlmButtonImports],
+  imports: [RouterLink],
   templateUrl: './login-page.html',
   styleUrl: './login-page.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoginPage implements OnInit {
   private readonly authFacade = inject(AuthFacade);

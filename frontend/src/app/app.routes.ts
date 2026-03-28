@@ -15,7 +15,9 @@ import { ProjectDetailPage } from './projects/project-detail-page/project-detail
 import { ProjectGeneratePage } from './projects/project-generate-page/project-generate-page';
 import { ProjectSettingsPage } from './projects/project-settings-page/project-settings-page';
 import { ProjectsPage } from './projects/projects-page/projects-page';
-import { VideoPlayer } from './video-player/video-player';
+import { TrainingCreatePage } from './projects/training-create-page/training-create-page';
+import { TrainingDetailPage } from './projects/training-detail-page/training-detail-page';
+import { TrainingListPage } from './video-player/training-list-page';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: LandingPage },
@@ -30,9 +32,18 @@ export const routes: Routes = [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'account', component: AccountPage },
       { path: 'dashboard', component: Dashboard },
-      { path: 'training', component: VideoPlayer },
+      { path: 'training', component: TrainingListPage },
       { path: 'projects', component: ProjectsPage },
       { path: 'projects/:projectId', component: ProjectDetailPage },
+      {
+        path: 'projects/:projectId/trainings/new',
+        canActivate: [adminGuard],
+        component: TrainingCreatePage,
+      },
+      {
+        path: 'projects/:projectId/trainings/:trainingId',
+        component: TrainingDetailPage,
+      },
       {
         path: 'projects/:projectId/settings',
         canActivate: [adminGuard],

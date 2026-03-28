@@ -52,7 +52,9 @@ app-landing-page .landing-nav-link,
 app-landing-page .landing-nav-ghost {
   color: rgba(255, 255, 255, 0.8);
   text-decoration: none;
-  transition: color 180ms ease, background-color 180ms ease;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
 }
 
 app-landing-page .landing-nav-link {
@@ -118,7 +120,12 @@ app-landing-page .landing-button-primary {
   border: 1px solid rgba(191, 219, 254, 0.14);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 48%),
-    linear-gradient(135deg, rgba(37, 99, 235, 0.34), rgba(15, 23, 42, 0.16) 38%, rgba(6, 10, 22, 0.94) 100%);
+    linear-gradient(
+      135deg,
+      rgba(37, 99, 235, 0.34),
+      rgba(15, 23, 42, 0.16) 38%,
+      rgba(6, 10, 22, 0.94) 100%
+    );
   box-shadow:
     0 18px 34px rgba(4, 10, 24, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -130,7 +137,12 @@ app-landing-page .landing-button-primary {
 app-landing-page .landing-button-primary:hover {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 48%),
-    linear-gradient(135deg, rgba(59, 130, 246, 0.4), rgba(15, 23, 42, 0.14) 38%, rgba(10, 16, 32, 0.96) 100%);
+    linear-gradient(
+      135deg,
+      rgba(59, 130, 246, 0.4),
+      rgba(15, 23, 42, 0.14) 38%,
+      rgba(10, 16, 32, 0.96) 100%
+    );
   border-color: rgba(191, 219, 254, 0.22);
   box-shadow:
     0 22px 38px rgba(4, 10, 24, 0.4),
@@ -227,7 +239,12 @@ app-landing-page .hero-title-accent::before {
   inset: 0.14em -0.02em 0.02em;
   border-radius: 9999px;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(147, 197, 253, 0.08) 42%, rgba(59, 130, 246, 0.18) 100%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.14),
+      rgba(147, 197, 253, 0.08) 42%,
+      rgba(59, 130, 246, 0.18) 100%
+    ),
     rgba(8, 18, 36, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
@@ -318,7 +335,9 @@ app-landing-page .liquid-glass-strong::before {
     rgba(59, 130, 246, 0.12) 80%,
     rgba(96, 165, 250, 0.35) 100%
   );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
@@ -693,7 +712,9 @@ app-landing-page .streak-chip {
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.2);
   font-size: 10px;
-  transition: background-color 220ms ease, border-color 220ms ease;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease;
 }
 
 app-landing-page .streak-chip-mark {
@@ -712,7 +733,10 @@ app-landing-page .spotlight-demo[data-visible='true'] .streak-chip[data-complete
   animation-delay: var(--streak-delay, 0s);
 }
 
-app-landing-page .spotlight-demo[data-visible='true'] .streak-chip[data-completed='true'] .streak-chip-mark {
+app-landing-page
+  .spotlight-demo[data-visible='true']
+  .streak-chip[data-completed='true']
+  .streak-chip-mark {
   animation: streakMarkLoop 0.55s ease-out forwards;
   animation-delay: calc(var(--streak-delay, 0s) + 0.08s);
 }
@@ -819,7 +843,9 @@ app-landing-page .outcomes-orb-2 {
 app-landing-page .platform-card,
 app-landing-page .testimonial-card,
 app-landing-page .stats-panel {
-  transition: transform 220ms ease, background-color 220ms ease;
+  transition:
+    transform 220ms ease,
+    background-color 220ms ease;
 }
 
 app-landing-page .platform-card:hover,
@@ -842,7 +868,12 @@ app-landing-page .stats-panel::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 25%, rgba(96, 165, 250, 0.12) 50%, transparent 75%);
+  background: linear-gradient(
+    115deg,
+    transparent 25%,
+    rgba(96, 165, 250, 0.12) 50%,
+    transparent 75%
+  );
   transform: translateX(-140%);
   animation: statsSweep 7s ease-in-out infinite;
   pointer-events: none;
