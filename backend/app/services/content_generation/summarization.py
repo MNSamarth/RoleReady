@@ -1,9 +1,14 @@
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
+from app.core.exceptions import DomainError, ExternalServiceError, InfraError
 from app.core.gemini import generate_content_or_raise
-from app.core.supabase import get_service_role_client
+from app.repositories.factory import build_content_repository
+from app.services.content_generation.queries import (
+    get_project_summary_record,
+    list_project_embedding_rows,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -16,38 +21,20 @@ EMBEDDING_PAGE_SIZE = 500
 
 def fetch_embeddings_from_db(project_id: str) -> List[Dict[str, Any]]:
     """Fetch all embeddings for a project using pagination to avoid OOM."""
-    supabase = get_service_role_client()
-    all_rows: List[Dict[str, Any]] = []
-    offset = 0
-
-    try:
-        while True:
-            response = (
-                supabase.schema("RoleReady")
-                .table("embedding")
-                .select("content,metadata")
-                .eq("project_id", project_id)
-                .range(offset, offset + EMBEDDING_PAGE_SIZE - 1)
-                .execute()
-            )
-            batch = response.data or []
-            if not batch:
-                break
-            all_rows.extend(batch)
-            if len(batch) < EMBEDDING_PAGE_SIZE:
-                break  # last page
-            offset += EMBEDDING_PAGE_SIZE
-
-        logger.info(
-            "Fetched %d embeddings for project %s (pages: %d)",
-            len(all_rows),
-            project_id,
-            (offset // EMBEDDING_PAGE_SIZE) + 1,
-        )
-        return all_rows
-    except Exception as exc:
-        logger.exception("Failed to fetch embeddings for project %s: %s", project_id, exc)
-        return []
+    rows = list_project_embedding_rows(
+        build_content_repository(),
+        project_id,
+        columns="content,metadata",
+        page_size=EMBEDDING_PAGE_SIZE,
+    )
+    page_count = (len(rows) + EMBEDDING_PAGE_SIZE - 1) // EMBEDDING_PAGE_SIZE if rows else 0
+    logger.info(
+        "Fetched %d embeddings for project %s (pages: %d)",
+        len(rows),
+        project_id,
+        page_count,
+    )
+    return rows
 
 
 def extract_text_from_embeddings(embeddings: List[Dict[str, Any]]) -> str:
@@ -115,59 +102,32 @@ def generate_summary_with_gemini(text: str, project_id: str) -> str:
         )
     except Exception as exc:
         logger.exception("Failed to generate summary for project %s: %s", project_id, exc)
-        raise RuntimeError("AI summary generation failed") from exc
+        raise ExternalServiceError("AI summary generation failed") from exc
 
 
 def save_summary_to_db(project_id: str, summary: str) -> bool:
     """Upsert project summary in DB."""
-    supabase = get_service_role_client()
-
     try:
-        payload = {
-            "project_id": project_id,
-            "content": summary,
-            "status": bool(summary),
-            "updated_at": datetime.utcnow().isoformat(),
-        }
-
-        (
-            supabase.schema("RoleReady")
-            .table("project_summary")
-            .upsert(payload, on_conflict="project_id")
-            .execute()
+        build_content_repository().upsert_project_summary(
+            project_id=project_id,
+            summary=summary,
+            updated_at=datetime.utcnow().isoformat(),
         )
 
         logger.info("Saved summary for project %s", project_id)
         return True
     except Exception as exc:
         logger.exception("Failed to save summary for project %s: %s", project_id, exc)
-        return False
-
-
-def get_summary_from_db(project_id: str) -> Optional[Dict[str, Any]]:
-    """Retrieve an existing summary for the project."""
-    supabase = get_service_role_client()
-    try:
-        resp = (
-            supabase.schema("RoleReady")
-            .table("project_summary")
-            .select("*")
-            .eq("project_id", project_id)
-            .limit(1)
-            .execute()
-        )
-        return resp.data[0] if resp.data else None
-    except Exception as exc:
-        logger.exception("Failed to retrieve summary for project %s: %s", project_id, exc)
-        return None
-
+        raise InfraError(f"Failed to save summary for project {project_id}") from exc
 
 def summarize_embeddings(project_id: str) -> Dict[str, Any]:
     """Generate summary for all embeddings in a project and persist it."""
     embeddings = fetch_embeddings_from_db(project_id)
 
     if not embeddings:
-        raise ValueError(f"No embeddings found for project_id: {project_id}")
+        raise DomainError(
+            f"No embeddings found for project_id: {project_id}. Run ingestion before generating a summary."
+        )
 
     text = extract_text_from_embeddings(embeddings)
     summary = generate_summary_with_gemini(text, project_id)

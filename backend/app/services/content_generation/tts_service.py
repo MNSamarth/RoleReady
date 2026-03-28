@@ -12,11 +12,15 @@ service layer provider-agnostic.
 import logging
 from typing import Dict, Optional
 
+from app.core.exceptions import InfraError, ValidationError
 from app.core.gemini import generate_content_or_raise
-from app.core.supabase import get_service_role_client
+from app.repositories.factory import build_content_repository, build_storage_repository
 from app.core.tts import synthesize_speech
 from app.services.content_generation.asset_persistence import upsert_project_asset
-from app.services.content_generation.summarization import get_summary_from_db
+from app.services.content_generation.queries import (
+    get_project_audio_record,
+    get_project_summary_record,
+)
 from app.services.project_status_service import promote_failed_project_if_assets_ready
 
 logger = logging.getLogger(__name__)
@@ -80,18 +84,9 @@ def generate_narration_script(summary: str, instruction: str) -> Optional[str]:
 # DB CRUD
 # ---------------------------------------------------------------------------
 
-def get_audio_for_project(project_id: str) -> Optional[Dict]:
+def get_audio_for_project(project_id: str) -> Dict:
     """Fetch the latest audio record for a project."""
-    client = get_service_role_client()
-    response = (
-        client.schema("RoleReady")
-        .table("project_audio")
-        .select("*")
-        .eq("project_id", project_id)
-        .limit(1)
-        .execute()
-    )
-    return response.data[0] if response.data else None
+    return get_project_audio_record(build_content_repository(), project_id)
 
 
 def upsert_audio(
@@ -134,11 +129,12 @@ def generate_and_upload_audio(
     Raises on missing summary or API failure.
     """
     # 1. Fetch summary text
-    summary = get_summary_from_db(project_id)
-    if not summary or not summary.get("content"):
-        raise ValueError("No summary found for this project. Generate a summary first.")
+    summary = get_project_summary_record(build_content_repository(), project_id)
+    raw_summary = summary.get("content")
+    if not isinstance(raw_summary, str) or not raw_summary:
+        raise ValidationError("No summary found for this project. Generate a summary first.")
 
-    raw_text = summary["content"]
+    raw_text = raw_summary
 
     # 2. Generate narration script (falls back to raw summary on failure)
     from app.services.content_generation.prompt_service import resolve_instruction
@@ -159,15 +155,16 @@ def generate_and_upload_audio(
     storage_path = f"audio/{project_id}.{fmt}"
     content_type = CONTENT_TYPES.get(fmt, "application/octet-stream")
 
-    supabase = get_service_role_client()
-    supabase.storage.from_(BUCKET_NAME).upload(
-        file=audio_bytes,
-        path=storage_path,
-        file_options={"content-type": content_type, "upsert": "true"},
-    )
-    logger.info("Uploaded TTS audio to storage: %s", storage_path)
-
-    public_url = supabase.storage.from_(BUCKET_NAME).get_public_url(storage_path)
-    logger.info("Public URL: %s", public_url)
+    try:
+        public_url = build_storage_repository().upload_public_asset(
+            bucket_name=BUCKET_NAME,
+            storage_path=storage_path,
+            content=audio_bytes,
+            content_type=content_type,
+        )
+        logger.info("Uploaded TTS audio to storage: %s", storage_path)
+        logger.info("Public URL: %s", public_url)
+    except Exception as exc:
+        raise InfraError(f"Failed to upload audio for project {project_id}") from exc
 
     return {"audio_url": public_url, "script": script}

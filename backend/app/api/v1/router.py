@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.api.v1.endpoints import infographics, ingestion, jobs, mindmap, project, prompts, summarization, training, tts
+from app.api.v1.endpoints import infographics, ingestion, jobs, mindmap, project, prompts, summarization, training, tts, video
 from app.core.auth import get_current_user
 
 v1_router = APIRouter(
@@ -22,3 +22,4 @@ v1_router.include_router(summarization.router, prefix="/summarization", tags=["s
 v1_router.include_router(training.router, prefix="/trainings", tags=["trainings"])
 v1_router.include_router(training.assignment_router, prefix="/assignments", tags=["assignments"])
 v1_router.include_router(tts.router, prefix="/tts", tags=["tts"])
+v1_router.include_router(video.router, prefix="/video", tags=["video"])

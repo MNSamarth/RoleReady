@@ -2,106 +2,51 @@ import logging
 from datetime import datetime
 from typing import Optional, Tuple
 
-from app.core.supabase import get_service_role_client
+from app.repositories.factory import build_content_repository, build_project_repository
 
 logger = logging.getLogger(__name__)
 
 
-def _update_project_status(project_id: str, status: str) -> None:
+def update_project_status(project_id: str, status: str) -> None:
     """Persist a new status value on the project row."""
-    client = get_service_role_client()
-    try:
-        (
-            client.schema("RoleReady")
-            .table("project")
-            .update({"status": status, "updated_at": datetime.utcnow().isoformat()})
-            .eq("id", project_id)
-            .execute()
-        )
-        logger.info("Project %s status -> %s", project_id, status)
-    except Exception as exc:
-        logger.error("Failed to update project %s status to %s: %s", project_id, status, exc)
+    build_project_repository().update_project_status(
+        project_id,
+        {
+            "status": status,
+            "updated_at": datetime.utcnow().isoformat(),
+        },
+    )
+    logger.info("Project %s status -> %s", project_id, status)
 
 
-def _get_project_status(project_id: str) -> Optional[str]:
+def get_project_status(project_id: str) -> Optional[str]:
     """Read the current project status."""
-    client = get_service_role_client()
-    try:
-        response = (
-            client.schema("RoleReady")
-            .table("project")
-            .select("status")
-            .eq("id", project_id)
-            .limit(1)
-            .execute()
-        )
-        if not response.data:
-            return None
-        status = response.data[0].get("status")
-        return str(status) if status is not None else None
-    except Exception as exc:
-        logger.error("Failed to fetch status for project %s: %s", project_id, exc)
-        return None
+    return build_project_repository().get_project_status(project_id)
+
+
+def get_project(project_id: str) -> dict:
+    """Fetch the full project row."""
+    return build_project_repository().get_project(project_id)
+
+
+def project_has_documents(project_id: str) -> bool:
+    """Return True when at least one uploaded document exists for a project."""
+    return build_project_repository().project_has_documents(project_id)
 
 
 def _has_processed_infographic(project_id: str) -> bool:
     """Return True when an infographic row exists and is marked processed."""
-    client = get_service_role_client()
-    try:
-        response = (
-            client.schema("RoleReady")
-            .table("project_infographic")
-            .select("is_processed")
-            .eq("project_id", project_id)
-            .limit(1)
-            .execute()
-        )
-        if not response.data:
-            return False
-        return bool(response.data[0].get("is_processed"))
-    except Exception as exc:
-        logger.error("Failed to check infographic readiness for project %s: %s", project_id, exc)
-        return False
+    return build_content_repository().is_processed_asset_ready("project_infographic", project_id)
 
 
 def _has_processed_mindmap(project_id: str) -> bool:
     """Return True when a mindmap row exists and is marked processed."""
-    client = get_service_role_client()
-    try:
-        response = (
-            client.schema("RoleReady")
-            .table("project_mindmap")
-            .select("is_processed")
-            .eq("project_id", project_id)
-            .limit(1)
-            .execute()
-        )
-        if not response.data:
-            return False
-        return bool(response.data[0].get("is_processed"))
-    except Exception as exc:
-        logger.error("Failed to check mindmap readiness for project %s: %s", project_id, exc)
-        return False
+    return build_content_repository().is_processed_asset_ready("project_mindmap", project_id)
 
 
 def _has_processed_audio(project_id: str) -> bool:
     """Return True when an audio row exists and is marked processed."""
-    client = get_service_role_client()
-    try:
-        response = (
-            client.schema("RoleReady")
-            .table("project_audio")
-            .select("is_processed")
-            .eq("project_id", project_id)
-            .limit(1)
-            .execute()
-        )
-        if not response.data:
-            return False
-        return bool(response.data[0].get("is_processed"))
-    except Exception as exc:
-        logger.error("Failed to check audio readiness for project %s: %s", project_id, exc)
-        return False
+    return build_content_repository().is_processed_asset_ready("project_audio", project_id)
 
 
 def get_generation_asset_readiness(project_id: str) -> Tuple[bool, bool, bool]:
@@ -120,7 +65,7 @@ def promote_failed_project_if_assets_ready(project_id: str) -> bool:
     This is used after manual asset regeneration so the UI can recover from an older
     failed pipeline status once infographic and mindmap are both available.
     """
-    current_status = _get_project_status(project_id)
+    current_status = get_project_status(project_id)
     if current_status != "failed":
         return False
 
@@ -135,6 +80,6 @@ def promote_failed_project_if_assets_ready(project_id: str) -> bool:
         )
         return False
 
-    _update_project_status(project_id, "completed")
+    update_project_status(project_id, "completed")
     logger.info("Project %s promoted failed -> completed after manual regeneration", project_id)
     return True

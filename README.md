@@ -136,18 +136,27 @@ SUPABASE_URL=https://ueqlcznphzyeyzieqhpj.supabase.co
 SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
 SUPABASE_SECRET_KEY=<your-secret-key>
 
-# AI Services - REQUIRED
+# AI Services
+# Required for embeddings, summaries, mindmaps, and infographics
 GEMINI_API_KEY=<your-gemini-api-key>
 
-# Embedding Model (choose one)
-# Option 1: Use Ollama (local, free)
-EMBEDDING_MODEL=nomic-embed-text
+# Optional: required only for TTS audio generation
+OPENAI_API_KEY=<your-openai-api-key>
 
-# Option 2: Use OpenAI (cloud, requires API key)
-# OPENAI_API_KEY=<your-openai-api-key>
+# Optional Gemini embedding tuning
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+GEMINI_EMBEDDING_OUTPUT_DIMENSIONALITY=3072
 
 # CORS (optional, defaults to http://localhost:4200)
 CORS_ORIGINS=http://localhost:4200
+
+# Optional background job settings
+USE_CLOUD_TASKS=false
+GCP_PROJECT_ID=<your-gcp-project-id>
+GCP_REGION=europe-west1
+CLOUD_TASKS_QUEUE=role-ready-jobs
+WORKER_URL=<your-worker-url>
+CLOUD_TASKS_SERVICE_ACCOUNT=<your-service-account-email>
 
 # Jira Configuration (optional, for Jira ingestion)
 JIRA_URL=https://your-domain.atlassian.net
@@ -164,6 +173,7 @@ CONFLUENCE_API_TOKEN=<your-confluence-api-token>
 - **SUPABASE_PUBLISHABLE_KEY**: Supabase Dashboard → Project Settings → API → `anon public`
 - **SUPABASE_SECRET_KEY**: Supabase Dashboard → Project Settings → API → `service_role`
 - **GEMINI_API_KEY**: [Google AI Studio](https://aistudio.google.com/apikey)
+- **OPENAI_API_KEY**: [OpenAI API Keys](https://platform.openai.com/api-keys) if you want audio generation
 - **JIRA/CONFLUENCE_API_TOKEN**: [Atlassian API Tokens](https://id.atlassian.com/manage-profile/security/api-tokens)
 - If you don't have access to these, contact **Saiom** or **Ryuya** on Discord.
 
@@ -193,7 +203,7 @@ open http://localhost:8000/docs
 ```bash
 cd frontend
 npm install
-npx ng serve
+npm run start
 ```
 
 The app will be available at `http://localhost:4200`
@@ -246,8 +256,8 @@ The app will be available at `http://localhost:4200`
 |-------|------|-------------|
 | `POST /api/v1/trainings/` | Admin | Create training |
 | `GET /api/v1/trainings/` | Member | List trainings (filter by `project_id` or `organization_id`) |
-| `GET /api/v1/trainings/{training_id}` | Member | Get training detail |
-| `GET /api/v1/trainings/{training_id}/overview` | Member | Get training with modules, assignments, and viewer progress |
+| `GET /api/v1/trainings/{training_id}` | Member | Get training metadata |
+| `GET /api/v1/trainings/{training_id}/overview` | Member | Get canonical training view with modules, assignments, and viewer progress |
 | `PUT /api/v1/trainings/{training_id}` | Admin | Update training |
 | `DELETE /api/v1/trainings/{training_id}` | Admin | Delete training |
 | `POST /api/v1/trainings/{training_id}/modules` | Admin | Add module to training |
@@ -276,7 +286,7 @@ The app will be available at `http://localhost:4200`
 | `GET /api/v1/prompts/{project_id}` | Member | Get prompts for project |
 | `PUT /api/v1/prompts/` | Admin | Create or update prompt |
 | `DELETE /api/v1/prompts/{project_id}/{prompt_type}` | Admin | Delete prompt override |
-| `GET /api/v1/jobs/{project_id}` | Member | List jobs for project |
+| `GET /api/v1/jobs/{project_id}` | Member | List jobs for project (`job_type` query is optional) |
 
 All authenticated endpoints require: `Authorization: Bearer <supabase-access-token>`
 
@@ -300,6 +310,8 @@ All authenticated endpoints require: `Authorization: Bearer <supabase-access-tok
 ## 📚 Additional Resources
 
 ### API Documentation
+- [Google Gen AI SDK](https://ai.google.dev/gemini-api/docs)
+- [Supabase Python Client](https://supabase.com/docs/reference/python/introduction)
 - [Jira Cloud REST API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/)
 - [Confluence Cloud REST API](https://developer.atlassian.com/cloud/confluence/rest/v2/intro/)
 - [LangChain Documentation](https://python.langchain.com/docs/integrations/)

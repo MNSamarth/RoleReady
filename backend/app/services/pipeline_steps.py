@@ -9,6 +9,8 @@ from app.services.content_generation.infographic_service import upsert_infograph
 from app.services.content_generation.mindmap import generate_mindmap
 from app.services.content_generation.mindmap_service import upsert_mindmap
 from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
+from app.services.content_generation.video_presentation import generate_and_upload_video_presentation
+from app.services.content_generation.video_service import upsert_video
 from app.services.data_ingestion.confluence_embeddings import process_confluence_space
 from app.services.data_ingestion.document_embeddings import process_documents_for_project
 from app.services.data_ingestion.github_embeddings import process_github_repo
@@ -41,11 +43,6 @@ def run_document_ingestion(project_id: str, document_ids: Optional[list[str]] = 
 
 def run_infographic_generation(project_id: str) -> dict[str, Any]:
     result = generate_infographic(project_id)
-
-    if result is None:
-        raise ValueError("No synced data found for this project. Sync GitHub or upload documents first.")
-    if result.get("error") == "ai_generation_failed" or not result.get("text"):
-        raise RuntimeError("AI text generation failed (Gemini API error). Please try again later.")
 
     return upsert_infographic(
         project_id=project_id,
@@ -98,4 +95,37 @@ def run_tts_generation(
         model=model,
         fmt=fmt,
         script=result.get("script"),
+    )
+
+
+def run_video_generation(
+    project_id: str,
+    *,
+    prompt: str,
+    max_docs: int = 6,
+    require_context: bool = True,
+    max_slides: int = 10,
+    voice: str = "alloy",
+    model: str = "tts-1",
+    fmt: str = "mp3",
+) -> dict[str, Any]:
+    result = generate_and_upload_video_presentation(
+        project_id=project_id,
+        prompt=prompt,
+        max_docs=max_docs,
+        require_context=require_context,
+        max_slides=max_slides,
+        voice=voice,
+        tts_model=model,
+        tts_format=fmt,
+    )
+
+    return upsert_video(
+        project_id=project_id,
+        video_url=result.get("video_url"),
+        prompt=prompt,
+        retrieved_count=int(result.get("retrieved_count") or 0),
+        slide_count=int(result.get("slide_count") or 0),
+        warning=result.get("warning"),
+        metadata={"tts": {"voice": voice, "model": model, "format": fmt}},
     )

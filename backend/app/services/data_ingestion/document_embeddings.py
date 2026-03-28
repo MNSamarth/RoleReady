@@ -1,13 +1,18 @@
 import logging
-import sys
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List
 
-from app.models.embedding import Embedding
-from app.core.supabase import get_service_role_client
 from app.core.embeddings import chunked, embed_batch_with_retries
+from app.core.exceptions import ExternalServiceError, InfraError, ValidationError
+from app.models.embedding import Embedding
+from app.repositories.factory import build_document_repository, build_embedding_repository
+from app.repositories.ingestion_repository import DocumentRepository, EmbeddingRepository
+from app.services.data_ingestion.common import (
+    delete_embeddings_for_scope,
+    insert_embedding_rows,
+    raise_if_no_embeddings_saved,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,54 +24,23 @@ MAX_WORKERS = 4
 DOCUMENT_FETCH_LIMIT = 1000   # safety cap per run
 # ----------------------------
 
-supabase = get_service_role_client()
-
-# Helpers
-
-
-def fetch_unprocessed_documents(project_id=None, document_ids=None, limit=DOCUMENT_FETCH_LIMIT, ignore_processed=False):
+def fetch_unprocessed_documents(
+    repo: DocumentRepository,
+    project_id: str | None = None,
+    document_ids: list[str] | None = None,
+    limit: int = DOCUMENT_FETCH_LIMIT,
+    ignore_processed: bool = False,
+):
     """
     Returns a list of document dicts from RoleReady.documents.
     If ignore_processed=True, processed status is ignored (for re-ingestion).
     """
-    q = supabase.schema("RoleReady").table("document").select("*")
-    
-    if not ignore_processed:
-        q = q.eq("processed", False)
-    
-    if project_id:
-        q = q.eq("project_id", project_id)
-        
-    if document_ids:
-        q = q.in_("id", document_ids)
-    
-    # Apply limit only if we're not fetching specific IDs
-    # (or if we are bulk re-processing, maybe we still want a limit? user said "all documents")
-    if not document_ids:
-        q = q.limit(limit)
-        
-    resp = q.execute()
-    # resp.data is expected to be a list of dicts
-    return resp.data
-
-def insert_embeddings_batch(rows: List[dict]):
-    """
-    rows: list of dicts ready for insertion into RoleReady.embeddings (serialized JSON from Embedding.model_dump()).
-    Returns (data, count) the supabase response.
-    """
-    resp = supabase.schema("RoleReady").table("embedding").insert(rows).execute()
-    return resp.data
-
-def mark_documents_processed(doc_ids: List[str]):
-    """
-    Mark document rows processed = true using a single batch query.
-    Uses Supabase's .in_() filter to update all matching IDs in one round-trip.
-    """
-    if not doc_ids:
-        return
-    supabase.schema("RoleReady").table("document").update(
-        {"processed": True}
-    ).in_("id", doc_ids).execute()
+    return repo.list_documents(
+        project_id=project_id,
+        document_ids=document_ids,
+        limit=limit,
+        ignore_processed=ignore_processed,
+    )
 
 def prepare_embedding_rows_from_documents(docs_batch):
     """
@@ -88,16 +62,18 @@ def prepare_embedding_rows_from_documents(docs_batch):
         project_ids.append(d.get("project_id"))
 
     # embed
-    embeddings = embed_batch_with_retries(texts)
+    try:
+        embeddings = embed_batch_with_retries(texts)
+    except Exception as exc:
+        raise ExternalServiceError(f"Failed to generate embeddings for uploaded documents: {exc}") from exc
 
-    rows = []
     rows = []
     for doc_id, proj_id, ck, meta, emb, content_text in zip(doc_ids, project_ids, chunk_indexes, metadatas, embeddings, texts):
         emb_id = uuid.uuid4()
         # normalize metadata: keep excerpt small for storage
         meta = dict(meta) if meta else {}
         if "excerpt" not in meta:
-            meta["excerpt"] = (texts[0][:512] if texts else "")  # small safety default; optional tweak
+            meta["excerpt"] = content_text[:512]
         
         # Determine source: use metadata 'source' if available, else default to 'uploads'
         source_val = meta.get("source", "uploads")
@@ -116,34 +92,38 @@ def prepare_embedding_rows_from_documents(docs_batch):
         rows.append(embedding_record.model_dump(mode="json"))
     return rows, doc_ids
 
+def mark_documents_processed(repo: DocumentRepository, doc_ids: List[str]) -> None:
+    repo.mark_processed(doc_ids)
+
+
 def process_documents_for_project(project_id=None, document_ids=None):
     if document_ids and not project_id:
-        raise ValueError("project_id is required when document_ids are provided")
+        raise ValidationError("project_id is required when document_ids are provided")
 
-    # 1. Delete existing embeddings
-    try:
-        delete_q = supabase.schema("RoleReady").table("embedding").delete()
-        if document_ids:
-            # Delete only for specific docs
-            logger.info("Deleting embeddings for %d documents...", len(document_ids))
-            delete_q = delete_q.in_("document_id", document_ids)
-            if project_id:
-                delete_q = delete_q.eq("project_id", project_id)
-        elif project_id:
-            # Delete all 'uploads' for project
-            logger.info("Deleting all 'uploads' embeddings for project %s...", project_id)
-            delete_q = delete_q.eq("project_id", project_id).eq("source", "uploads")
-        
-        delete_q.execute()
-    except Exception as e:
-        logger.error("Error deleting existing embeddings: %s", e)
-        # Proceed/Log
+    document_repo = build_document_repository()
+    embedding_repo = build_embedding_repository()
+
+    if document_ids:
+        logger.info("Deleting embeddings for %d documents...", len(document_ids))
+    elif project_id:
+        logger.info("Deleting all 'uploads' embeddings for project %s...", project_id)
+    delete_embeddings_for_scope(
+        embedding_repo,
+        project_id=project_id,
+        source=None if document_ids else "uploads",
+        document_ids=document_ids,
+    )
 
     # 2. Fetch documents (force fetch even if processed, since we just deleted embeddings)
     # If document_ids provided, we definitely want those.
     # If project_id provided without doc_ids, user implies "convert ALL documents".
     # So we set ignore_processed=True.
-    docs = fetch_unprocessed_documents(project_id=project_id, document_ids=document_ids, ignore_processed=True)
+    docs = fetch_unprocessed_documents(
+        document_repo,
+        project_id=project_id,
+        document_ids=document_ids,
+        ignore_processed=True,
+    )
     if not docs:
         logger.warning("No documents found to process.")
         return 0
@@ -151,6 +131,8 @@ def process_documents_for_project(project_id=None, document_ids=None):
     # Prepare batches (each batch is a list of docs)
     batches = list(chunked(docs, BATCH_SIZE))
     inserted_total = 0
+    embed_errors = 0
+    db_errors = 0
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
         future_to_batch_idx = {ex.submit(prepare_embedding_rows_from_documents, b): i for i, b in enumerate(batches)}
@@ -158,8 +140,9 @@ def process_documents_for_project(project_id=None, document_ids=None):
             batch_idx = future_to_batch_idx[fut]
             try:
                 rows, doc_ids = fut.result()
-            except Exception as e:
-                logger.error("[batch %d] prepare failed: %s", batch_idx, e)
+            except ExternalServiceError as exc:
+                embed_errors += 1
+                logger.error("[batch %d] prepare failed: %s", batch_idx, exc)
                 continue
 
             if not rows:
@@ -168,29 +151,25 @@ def process_documents_for_project(project_id=None, document_ids=None):
 
             # insert to embeddings table
             try:
-                insert_embeddings_batch(rows)
+                insert_embedding_rows(embedding_repo, rows)
                 inserted_total += len(rows)
                 logger.info("[batch %d] inserted %d embeddings (total=%d)", batch_idx, len(rows), inserted_total)
-            except Exception as e:
-                logger.error("[batch %d] DB insert failed: %s", batch_idx, e)
+            except InfraError as exc:
+                db_errors += 1
+                logger.error("[batch %d] DB insert failed: %s", batch_idx, exc)
                 # do not mark docs processed; they will be retried later
                 continue
 
             # mark original documents processed
-            try:
-                mark_documents_processed(doc_ids)
-            except Exception as e:
-                logger.error("[batch %d] marking documents processed failed: %s", batch_idx, e)
+            mark_documents_processed(document_repo, doc_ids)
+
+    raise_if_no_embeddings_saved(
+        inserted=inserted_total,
+        doc_count=len(docs),
+        batch_count=len(batches),
+        embed_errors=embed_errors,
+        db_errors=db_errors,
+        source_label=f"uploaded documents for project {project_id}",
+    )
 
     return inserted_total
-
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: python -m app.services.data_ingestion.document_embeddings <project_id>")
-        sys.exit(1)
-
-    project_id_arg = sys.argv[1]
-    start_ts = time.time()
-    inserted = process_documents_for_project(project_id_arg)
-    elapsed = time.time() - start_ts
-    print(f"Done: inserted {inserted} embeddings in {elapsed:.2f}s")

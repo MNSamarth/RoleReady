@@ -1,25 +1,17 @@
 import logging
 from typing import Dict, Optional
 
-from app.core.supabase import get_service_role_client
+from app.repositories.factory import build_content_repository
 from app.services.content_generation.asset_persistence import upsert_project_asset
+from app.services.content_generation.queries import get_project_infographic_record
 from app.services.project_status_service import promote_failed_project_if_assets_ready
 
 logger = logging.getLogger(__name__)
 
 
-def get_infographic_for_project(project_id: str) -> Optional[Dict]:
+def get_infographic_for_project(project_id: str) -> Dict:
     """Fetch the latest infographic record for a project."""
-    client = get_service_role_client()
-    response = (
-        client.schema("RoleReady")
-        .table("project_infographic")
-        .select("*")
-        .eq("project_id", project_id)
-        .limit(1)
-        .execute()
-    )
-    return response.data[0] if response.data else None
+    return get_project_infographic_record(build_content_repository(), project_id)
 
 
 def upsert_infographic(

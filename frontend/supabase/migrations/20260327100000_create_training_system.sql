@@ -111,7 +111,27 @@ CREATE INDEX idx_module_progress_assignment_id ON "RoleReady".module_progress(as
 CREATE INDEX idx_module_progress_module_id     ON "RoleReady".module_progress(module_id);
 
 -- =============================================================
--- 5. RLS — training
+-- 5. project_video
+-- =============================================================
+CREATE TABLE IF NOT EXISTS "RoleReady".project_video (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id      uuid        NOT NULL UNIQUE REFERENCES "RoleReady".project(id) ON DELETE CASCADE,
+    video_url       text,
+    prompt          text        NOT NULL DEFAULT '',
+    retrieved_count integer     NOT NULL DEFAULT 0,
+    slide_count     integer     NOT NULL DEFAULT 0,
+    warning         text,
+    metadata        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    is_processed    boolean     NOT NULL DEFAULT false,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_project_video_project_id
+    ON "RoleReady".project_video(project_id);
+
+-- =============================================================
+-- 6. RLS — training
 -- =============================================================
 ALTER TABLE "RoleReady".training ENABLE ROW LEVEL SECURITY;
 
@@ -156,7 +176,7 @@ CREATE POLICY "org admins can delete trainings"
     );
 
 -- =============================================================
--- 6. RLS — training_module
+-- 7. RLS — training_module
 -- =============================================================
 ALTER TABLE "RoleReady".training_module ENABLE ROW LEVEL SECURITY;
 
@@ -205,7 +225,7 @@ CREATE POLICY "org admins can delete training modules"
     );
 
 -- =============================================================
--- 7. RLS — training_assignment
+-- 8. RLS — training_assignment
 -- =============================================================
 ALTER TABLE "RoleReady".training_assignment ENABLE ROW LEVEL SECURITY;
 
@@ -262,7 +282,7 @@ CREATE POLICY "org admins can delete assignments"
     );
 
 -- =============================================================
--- 8. RLS — module_progress
+-- 9. RLS — module_progress
 -- =============================================================
 ALTER TABLE "RoleReady".module_progress ENABLE ROW LEVEL SECURITY;
 
@@ -309,7 +329,7 @@ CREATE POLICY "org admins can view all progress"
     );
 
 -- =============================================================
--- 9. Grants — authenticated role (Realtime + direct queries)
+-- 10. Grants — authenticated role (Realtime + direct queries)
 -- =============================================================
 GRANT SELECT ON "RoleReady".training            TO authenticated;
 GRANT SELECT ON "RoleReady".training_module     TO authenticated;
@@ -317,7 +337,7 @@ GRANT SELECT, UPDATE ON "RoleReady".training_assignment TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON "RoleReady".module_progress TO authenticated;
 
 -- =============================================================
--- 10. Realtime — publish assignment & progress tables
+-- 11. Realtime — publish assignment & progress tables
 -- =============================================================
 ALTER TABLE "RoleReady".training_assignment REPLICA IDENTITY FULL;
 ALTER TABLE "RoleReady".module_progress     REPLICA IDENTITY FULL;
@@ -326,7 +346,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE "RoleReady".training_assignment;
 ALTER PUBLICATION supabase_realtime ADD TABLE "RoleReady".module_progress;
 
 -- =============================================================
--- 11. Security fixes on existing tables
+-- 12. Security fixes on existing tables
 -- =============================================================
 
 -- Remove overly permissive anon INSERT policy on embedding

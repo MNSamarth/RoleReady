@@ -11,6 +11,7 @@ from app.core.exceptions import (
     DomainError,
     ExternalServiceError,
     InfraError,
+    NotFoundError,
     ValidationError,
 )
 
@@ -40,6 +41,11 @@ async def validation_error_handler(request: Request, exc: ValidationError):
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(NotFoundError)
+async def not_found_error_handler(request: Request, exc: NotFoundError):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.exception_handler(InfraError)

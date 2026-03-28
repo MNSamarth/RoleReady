@@ -1,22 +1,14 @@
 from typing import Any, Dict, Optional
 
-from app.core.supabase import get_service_role_client
+from app.repositories.factory import build_content_repository
 from app.services.content_generation.asset_persistence import upsert_project_asset
+from app.services.content_generation.queries import get_project_mindmap_record
 from app.services.project_status_service import promote_failed_project_if_assets_ready
 
 
-def get_mindmap_for_project(project_id: str) -> Optional[Dict[str, Any]]:
+def get_mindmap_for_project(project_id: str) -> Dict[str, Any]:
     """Fetch the latest mindmap record for a project."""
-    client = get_service_role_client()
-    response = (
-        client.schema("RoleReady")
-        .table("project_mindmap")
-        .select("*")
-        .eq("project_id", project_id)
-        .limit(1)
-        .execute()
-    )
-    return response.data[0] if response.data else None
+    return get_project_mindmap_record(build_content_repository(), project_id)
 
 
 def upsert_mindmap(

@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from typing import Any
+
+from supabase import Client
+
+from app.core.exceptions import InfraError
 
 
 @dataclass(frozen=True)
@@ -46,8 +49,8 @@ PROJECT_ASSET_SPECS: tuple[ProjectAssetSpec, ...] = (
 )
 
 
-def list_project_assets(client: Any, project_id: str) -> list[dict[str, Any]]:
-    assets: list[dict[str, Any]] = []
+def list_project_assets(client: Client, project_id: str) -> list[dict[str, object]]:
+    assets: list[dict[str, object]] = []
 
     for spec in PROJECT_ASSET_SPECS:
         selected_columns = ["project_id", spec.preview_column]
@@ -63,8 +66,10 @@ def list_project_assets(client: Any, project_id: str) -> list[dict[str, Any]]:
                 .limit(1)
                 .execute()
             )
-        except Exception:
-            continue
+        except Exception as exc:
+            raise InfraError(
+                f"Failed to fetch project asset '{spec.asset_type}' from {spec.table_name}: {exc}"
+            ) from exc
 
         if not response.data:
             continue

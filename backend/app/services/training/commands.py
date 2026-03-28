@@ -1,14 +1,39 @@
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
-from typing import Any
 
-from fastapi import HTTPException
+from app.core.exceptions import InfraError, NotFoundError, ValidationError
+from app.repositories.training_repository import TrainingRepository
+from app.repositories.types import ModuleProgressRow, TrainingAssignmentRow, TrainingModuleRow, TrainingRow
+from app.services.training.queries import compute_assignment_progress
 
-from app.services.training.project_assets import list_project_assets
+
+def create_training_record(
+    repo: TrainingRepository,
+    *,
+    project_id: str,
+    title: str,
+    description: str | None,
+    created_by: str,
+    status: str = "draft",
+) -> TrainingRow:
+    now = datetime.utcnow().isoformat()
+    row: TrainingRow = {
+        "id": str(uuid.uuid4()),
+        "project_id": project_id,
+        "title": title,
+        "description": description,
+        "status": status,
+        "created_by": created_by,
+        "created_at": now,
+        "updated_at": now,
+    }
+    return repo.create_training(row)
 
 
 def create_training_from_project(
-    client: Any,
+    repo: TrainingRepository,
     *,
     project_id: str,
     organization_id: str,
@@ -19,170 +44,268 @@ def create_training_from_project(
     asset_types: list[str],
     assignee_ids: list[str],
     publish: bool,
-) -> dict[str, Any]:
-    project_assets = list_project_assets(client, project_id)
-    available_assets_by_type = {
-        asset["asset_type"]: asset
-        for asset in project_assets
-        if asset["available"]
-    }
-
+) -> TrainingRow:
     ordered_asset_types = dedupe_preserving_order(asset_types)
     if not ordered_asset_types:
-        raise HTTPException(status_code=400, detail="At least one asset type is required")
-
-    missing_asset_types = [
-        asset_type
-        for asset_type in ordered_asset_types
-        if asset_type not in available_assets_by_type
-    ]
-    if missing_asset_types:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Selected assets are not available for this project: {', '.join(missing_asset_types)}",
-        )
+        raise ValidationError("At least one asset type is required")
 
     normalized_assignee_ids = dedupe_preserving_order(assignee_ids)
-    if normalized_assignee_ids:
-        _validate_assignee_membership(
-            client,
-            organization_id=organization_id,
-            assignee_ids=normalized_assignee_ids,
-        )
 
+    try:
+        return repo.rpc_create_training_from_project(
+            {
+                "p_project_id": project_id,
+                "p_organization_id": organization_id,
+                "p_created_by": created_by,
+                "p_title": title,
+                "p_description": description,
+                "p_due_date": due_date.isoformat() if due_date else None,
+                "p_asset_types": ordered_asset_types,
+                "p_assignee_ids": normalized_assignee_ids,
+                "p_publish": publish,
+            }
+        )
+    except InfraError as exc:
+        _raise_training_rpc_error(exc, default_message="Failed to create training from project")
+
+
+def update_training_record(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    title: str | None,
+    description: str | None,
+    status: str | None,
+) -> TrainingRow:
+    update_data: dict[str, object] = {}
+    if title is not None:
+        update_data["title"] = title
+    if description is not None:
+        update_data["description"] = description
+    if status is not None:
+        update_data["status"] = status
+
+    if not update_data:
+        raise ValidationError("No updatable fields provided")
+
+    update_data["updated_at"] = datetime.utcnow().isoformat()
+    return repo.update_training(training_id, update_data)
+
+
+def delete_training_record(repo: TrainingRepository, training_id: str) -> None:
+    repo.delete_training(training_id)
+
+
+def create_module_record(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    title: str,
+    description: str | None,
+    module_type: str,
+    sort_order: int,
+    content_url: str | None,
+    content_body: str | None,
+    is_required: bool,
+    estimated_duration_minutes: int | None,
+) -> TrainingModuleRow:
     now = datetime.utcnow().isoformat()
-    training_id = str(uuid.uuid4())
-    training_row = {
-        "id": training_id,
-        "project_id": project_id,
+    row: TrainingModuleRow = {
+        "id": str(uuid.uuid4()),
+        "training_id": training_id,
         "title": title,
         "description": description,
-        "status": "published" if publish else "draft",
-        "created_by": created_by,
+        "module_type": module_type,
+        "sort_order": sort_order,
+        "content_url": content_url,
+        "content_body": content_body,
+        "is_required": is_required,
+        "estimated_duration_minutes": estimated_duration_minutes,
+        "created_at": now,
+        "updated_at": now,
+    }
+    return repo.create_module(row)
+
+
+def update_module_record(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    module_id: str,
+    title: str | None,
+    description: str | None,
+    module_type: str | None,
+    sort_order: int | None,
+    content_url: str | None,
+    content_body: str | None,
+    is_required: bool | None,
+    estimated_duration_minutes: int | None,
+) -> TrainingModuleRow:
+    update_data: dict[str, object] = {}
+    for key, value in {
+        "title": title,
+        "description": description,
+        "module_type": module_type,
+        "sort_order": sort_order,
+        "content_url": content_url,
+        "content_body": content_body,
+        "is_required": is_required,
+        "estimated_duration_minutes": estimated_duration_minutes,
+    }.items():
+        if value is not None:
+            update_data[key] = value
+
+    if not update_data:
+        raise ValidationError("No updatable fields provided")
+
+    update_data["updated_at"] = datetime.utcnow().isoformat()
+    return repo.update_module(
+        training_id=training_id,
+        module_id=module_id,
+        update_data=update_data,
+    )
+
+
+def delete_module_record(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    module_id: str,
+) -> None:
+    repo.delete_module(training_id=training_id, module_id=module_id)
+
+
+def reorder_training_modules(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    modules: list[dict[str, str | int]],
+) -> None:
+    try:
+        repo.rpc_reorder_training_modules(
+            {
+                "p_training_id": training_id,
+                "p_modules": [
+                    {
+                        "module_id": str(module["module_id"]),
+                        "sort_order": module["sort_order"],
+                    }
+                    for module in modules
+                ],
+            }
+        )
+    except InfraError as exc:
+        _raise_training_rpc_error(exc, default_message="Failed to reorder training modules")
+
+
+def create_assignment_record(
+    repo: TrainingRepository,
+    *,
+    training_id: str,
+    organization_id: str,
+    user_id: str,
+    assigned_by: str,
+    due_date: datetime | None,
+) -> TrainingAssignmentRow:
+    validate_training_assignee(
+        repo,
+        organization_id=organization_id,
+        assignee_id=user_id,
+    )
+
+    now = datetime.utcnow().isoformat()
+    row: TrainingAssignmentRow = {
+        "id": str(uuid.uuid4()),
+        "training_id": training_id,
+        "user_id": user_id,
+        "assigned_by": assigned_by,
+        "status": "assigned",
+        "due_date": due_date.isoformat() if due_date else None,
         "created_at": now,
         "updated_at": now,
     }
 
-    try:
-        training_response = (
-            client.schema("RoleReady")
-            .table("training")
-            .insert(training_row)
-            .execute()
-        )
-        if not training_response.data:
-            raise HTTPException(status_code=500, detail="Failed to create training")
-
-        module_rows = [
-            {
-                "id": str(uuid.uuid4()),
-                "training_id": training_id,
-                "title": available_assets_by_type[asset_type]["title"],
-                "description": None,
-                "module_type": asset_type,
-                "sort_order": index,
-                "content_url": None,
-                "content_body": None,
-                "is_required": True,
-                "estimated_duration_minutes": None,
-                "created_at": now,
-                "updated_at": now,
-            }
-            for index, asset_type in enumerate(ordered_asset_types)
-        ]
-        if module_rows:
-            module_response = (
-                client.schema("RoleReady")
-                .table("training_module")
-                .insert(module_rows)
-                .execute()
-            )
-            if not module_response.data:
-                raise HTTPException(status_code=500, detail="Failed to create training modules")
-
-        assignment_rows = [
-            {
-                "id": str(uuid.uuid4()),
-                "training_id": training_id,
-                "user_id": assignee_id,
-                "assigned_by": created_by,
-                "status": "assigned",
-                "due_date": due_date.isoformat() if due_date else None,
-                "created_at": now,
-                "updated_at": now,
-            }
-            for assignee_id in normalized_assignee_ids
-        ]
-        if assignment_rows:
-            assignment_response = (
-                client.schema("RoleReady")
-                .table("training_assignment")
-                .insert(assignment_rows)
-                .execute()
-            )
-            if not assignment_response.data:
-                raise HTTPException(status_code=500, detail="Failed to create training assignments")
-
-        return training_response.data[0]
-    except Exception:
-        _cleanup_failed_training_creation(client, training_id)
-        raise
+    result = repo.create_assignment(row)
+    result["progress_pct"] = 0
+    return result
 
 
-def reorder_training_modules(
-    client: Any,
+def update_assignment_record(
+    repo: TrainingRepository,
     *,
+    assignment_id: str,
     training_id: str,
-    modules: list[dict[str, Any]],
-) -> None:
-    module_ids = [str(module["module_id"]) for module in modules]
-    if len(module_ids) != len(set(module_ids)):
-        raise HTTPException(status_code=400, detail="Duplicate module IDs are not allowed")
-
-    existing_response = (
-        client.schema("RoleReady")
-        .table("training_module")
-        .select("id")
-        .eq("training_id", training_id)
-        .in_("id", module_ids)
-        .execute()
-    )
-    existing_ids = {row["id"] for row in existing_response.data or []}
-    missing_ids = [module_id for module_id in module_ids if module_id not in existing_ids]
-    if missing_ids:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Modules do not belong to this training: {', '.join(missing_ids)}",
-        )
-
+    status: str | None,
+    due_date: datetime | None,
+) -> TrainingAssignmentRow:
+    update_data: dict[str, object] = {}
     now = datetime.utcnow().isoformat()
-    payload = [
-        {
-            "id": str(module["module_id"]),
-            "sort_order": module["sort_order"],
-            "updated_at": now,
-        }
-        for module in modules
-    ]
 
-    response = (
-        client.schema("RoleReady")
-        .table("training_module")
-        .upsert(payload, on_conflict="id")
-        .execute()
+    if status is not None:
+        update_data["status"] = status
+        if status == "in_progress" and "started_at" not in update_data:
+            update_data["started_at"] = now
+        if status == "completed":
+            update_data["completed_at"] = now
+
+    if due_date is not None:
+        update_data["due_date"] = due_date.isoformat()
+
+    if not update_data:
+        raise ValidationError("No updatable fields provided")
+
+    update_data["updated_at"] = now
+
+    row = repo.update_assignment(assignment_id, update_data)
+    row["progress_pct"] = compute_assignment_progress(
+        repo,
+        assignment_id=assignment_id,
+        training_id=training_id,
     )
-    if not response.data:
-        raise HTTPException(status_code=500, detail="Failed to reorder training modules")
+    return row
+
+
+def delete_assignment_record(repo: TrainingRepository, assignment_id: str) -> None:
+    repo.delete_assignment(assignment_id)
+
+
+def update_module_progress_record(
+    repo: TrainingRepository,
+    *,
+    assignment_id: str,
+    training_id: str,
+    module_id: str,
+    status: str | None,
+    progress_pct: int | None,
+    last_position_seconds: int | None,
+    score: int | None,
+    max_score: int | None,
+) -> ModuleProgressRow:
+    try:
+        return repo.rpc_update_module_progress(
+            {
+                "p_assignment_id": assignment_id,
+                "p_training_id": training_id,
+                "p_module_id": module_id,
+                "p_status": status,
+                "p_progress_pct": progress_pct,
+                "p_last_position_seconds": last_position_seconds,
+                "p_score": score,
+                "p_max_score": max_score,
+            }
+        )
+    except InfraError as exc:
+        _raise_training_rpc_error(exc, default_message="Failed to update module progress")
 
 
 def validate_training_assignee(
-    client: Any,
+    repo: TrainingRepository,
     *,
     organization_id: str,
     assignee_id: str,
 ) -> None:
     _validate_assignee_membership(
-        client,
+        repo,
         organization_id=organization_id,
         assignee_ids=[assignee_id],
     )
@@ -200,40 +323,48 @@ def dedupe_preserving_order(values: list[str]) -> list[str]:
 
 
 def _validate_assignee_membership(
-    client: Any,
+    repo: TrainingRepository,
     *,
     organization_id: str,
     assignee_ids: list[str],
 ) -> None:
-    membership_response = (
-        client.table("organization_member")
-        .select("user_id")
-        .eq("organization_id", organization_id)
-        .in_("user_id", assignee_ids)
-        .execute()
+    member_ids = repo.list_org_member_user_ids(
+        organization_id=organization_id,
+        assignee_ids=assignee_ids,
     )
-    member_ids = {row["user_id"] for row in membership_response.data or []}
     missing_assignee_ids = [
         assignee_id
         for assignee_id in assignee_ids
         if assignee_id not in member_ids
     ]
     if missing_assignee_ids:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Assignees must belong to the organization: {', '.join(missing_assignee_ids)}",
+        raise ValidationError(
+            f"Assignees must belong to the organization: {', '.join(missing_assignee_ids)}"
         )
 
 
-def _cleanup_failed_training_creation(client: Any, training_id: str) -> None:
-    try:
-        client.schema("RoleReady").table("training_assignment").delete().eq(
-            "training_id", training_id
-        ).execute()
-        client.schema("RoleReady").table("training_module").delete().eq(
-            "training_id", training_id
-        ).execute()
-        client.schema("RoleReady").table("training").delete().eq("id", training_id).execute()
-    except Exception:
-        # Best-effort cleanup only; original error should still surface to the caller.
-        pass
+def _raise_training_rpc_error(exc: Exception, *, default_message: str) -> None:
+    message = str(exc)
+    normalized = message.lower()
+
+    if "not found" in normalized:
+        raise NotFoundError(message) from exc
+
+    validation_markers = (
+        "at least one asset type is required",
+        "selected assets are not available for this project",
+        "assignees must belong to the organization",
+        "does not belong to organization",
+        "created_by must be an admin of the organization",
+        "modules payload must be a json array",
+        "modules payload must not be empty",
+        "duplicate module ids are not allowed",
+        "modules do not belong to this training",
+        "at least one progress field is required",
+        "assignment does not belong to this training",
+        "module does not belong to this training",
+    )
+    if any(marker in normalized for marker in validation_markers):
+        raise ValidationError(message) from exc
+
+    raise InfraError(f"{default_message}: {message}") from exc

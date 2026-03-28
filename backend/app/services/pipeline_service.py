@@ -11,10 +11,9 @@ poll for progress.
 """
 
 import logging
-from datetime import datetime
 from typing import Optional
 
-from app.core.supabase import get_service_role_client
+from app.core.exceptions import NotFoundError
 from app.services.content_generation.summarization import summarize_embeddings
 from app.services.pipeline_steps import (
     run_document_ingestion,
@@ -23,42 +22,13 @@ from app.services.pipeline_steps import (
     run_mindmap_generation,
     run_tts_generation,
 )
+from app.services.project_status_service import (
+    get_project,
+    project_has_documents,
+    update_project_status,
+)
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Helpers – project status management
-# ---------------------------------------------------------------------------
-
-def _update_project_status(project_id: str, status: str) -> None:
-    """Persist a new status value on the project row."""
-    client = get_service_role_client()
-    try:
-        client.schema("RoleReady").table("project").update({
-            "status": status,
-            "updated_at": datetime.utcnow().isoformat(),
-        }).eq("id", project_id).execute()
-        logger.info("Project %s status → %s", project_id, status)
-    except Exception as exc:
-        logger.error("Failed to update project %s status to %s: %s", project_id, status, exc)
-
-
-def _get_project(project_id: str) -> Optional[dict]:
-    """Fetch the full project row."""
-    client = get_service_role_client()
-    try:
-        resp = (
-            client.schema("RoleReady")
-            .table("project")
-            .select("*")
-            .eq("id", project_id)
-            .limit(1)
-            .execute()
-        )
-        return resp.data[0] if resp.data else None
-    except Exception as exc:
-        logger.error("Failed to fetch project %s: %s", project_id, exc)
-        return None
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +109,7 @@ def _run_ai_generation(project_id: str) -> bool:
     # 3. Mindmap generation
     try:
         logger.info("Generating mindmap for project %s …", project_id)
-        project = _get_project(project_id)
+        project = get_project(project_id)
         query = (project or {}).get("title", "project overview")
         run_mindmap_generation(
             project_id,
@@ -174,20 +144,7 @@ def _has_data_sources(project: dict, github_link_override: Optional[str] = None)
     if github_link:
         return True
 
-    # Check whether any documents have been uploaded for this project
-    client = get_service_role_client()
-    resp = (
-        client.schema("RoleReady")
-        .table("document")
-        .select("id")
-        .eq("project_id", project["id"])
-        .limit(1)
-        .execute()
-    )
-    if resp.data:
-        return True
-
-    return False
+    return project_has_documents(project["id"])
 
 
 def run_project_pipeline(project_id: str, github_link_override: Optional[str] = None) -> None:
@@ -212,8 +169,9 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
     """
     logger.info("=== Pipeline started for project %s ===", project_id)
 
-    project = _get_project(project_id)
-    if not project:
+    try:
+        project = get_project(project_id)
+    except NotFoundError:
         logger.error("Pipeline aborted – project %s not found", project_id)
         return
 
@@ -225,7 +183,7 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
             "Failed to evaluate data sources for project %s. Marking pipeline as failed.",
             project_id,
         )
-        _update_project_status(project_id, "failed")
+        update_project_status(project_id, "failed")
         return
 
     if not has_data_sources:
@@ -239,25 +197,25 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
     github_link = github_link_override if github_link_override is not None else project.get("github_link")
 
     # ── Step 1: Data Ingestion ──────────────────────────────────────────
-    _update_project_status(project_id, "ingesting")
+    update_project_status(project_id, "ingesting")
 
     ingestion_ok = _run_ingestion(project_id, github_link)
 
     if not ingestion_ok:
         logger.warning("All ingestion sources failed for project %s – marking failed", project_id)
-        _update_project_status(project_id, "failed")
+        update_project_status(project_id, "failed")
         return
 
-    _update_project_status(project_id, "ingestion_completed")
+    update_project_status(project_id, "ingestion_completed")
 
     # ── Step 2: AI Content Generation ───────────────────────────────────
-    _update_project_status(project_id, "generating_assets")
+    update_project_status(project_id, "generating_assets")
 
     generation_ok = _run_ai_generation(project_id)
 
     if generation_ok:
-        _update_project_status(project_id, "completed")
+        update_project_status(project_id, "completed")
         logger.info("=== Pipeline completed for project %s ===", project_id)
     else:
-        _update_project_status(project_id, "failed")
+        update_project_status(project_id, "failed")
         logger.warning("=== Pipeline failed (AI generation) for project %s ===", project_id)

@@ -3,8 +3,10 @@ import os
 import sys
 from typing import List, Optional, Dict, Any
 
-from app.core.supabase import get_service_role_client
+from app.core.exceptions import DomainError, ExternalServiceError, InfraError
 from app.core.gemini import generate_content, generate_image
+from app.repositories.factory import build_content_repository, build_storage_repository
+from app.services.content_generation.queries import list_project_embedding_rows
 
 logger = logging.getLogger(__name__)
 
@@ -16,13 +18,13 @@ def fetch_project_embeddings(project_id: str) -> List[str]:
     """
     Fetches all embeddings for a given project ID from Supabase.
     """
-    supabase = get_service_role_client()
-    try:
-        response = supabase.schema("RoleReady").table("embedding").select("content").eq("project_id", project_id).execute()
-        return [item['content'] for item in response.data if item.get('content')]
-    except Exception as e:
-        logger.error("Error fetching embeddings: %s", e)
-        return []
+    response = list_project_embedding_rows(
+        build_content_repository(),
+        project_id,
+        columns="content",
+        page_size=500,
+    )
+    return [item["content"] for item in response if item.get("content")]
 
 def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     """
@@ -35,7 +37,9 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
 
     if not contents:
         logger.warning("No content found for project %s.", project_id)
-        return None
+        raise DomainError(
+            "No synced data found for this project. Sync GitHub or upload documents first."
+        )
 
     logger.info("Found %d chunks of content. Preparing prompt...", len(contents))
     
@@ -82,11 +86,14 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     # print(f"Input Token Count: {tokens}")
 
     logger.info("Calling Gemini API for Text Outline...")
-    text_result = generate_content(prompt_text)
+    try:
+        text_result = generate_content(prompt_text)
+    except Exception as exc:
+        raise ExternalServiceError("Failed to generate infographic text") from exc
 
     if not text_result:
         logger.error("Failed to generate text outline.")
-        return {"text": None, "error": "ai_generation_failed"}
+        raise ExternalServiceError("AI text generation failed")
 
     logger.info("Successfully generated text outline.")
 
@@ -106,8 +113,11 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     Output ONLY the detailed prompt text for the image generator.
     """
     
-    visual_prompt = generate_content(prompt_visual)
-    
+    try:
+        visual_prompt = generate_content(prompt_visual)
+    except Exception:
+        visual_prompt = None
+
     if not visual_prompt:
         logger.warning("Failed to generate specific visual prompt. Using fallback.")
         visual_prompt = (
@@ -124,35 +134,32 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
     output_path = os.path.join(OUTPUT_DIR, f"{project_id}.png")
     
     logger.info("Calling Imagen API to generate image at %s...", output_path)
-    image_path = generate_image(visual_prompt, output_path)
-    
+    try:
+        image_path = generate_image(visual_prompt, output_path)
+    except Exception as exc:
+        raise ExternalServiceError("Failed to generate infographic image") from exc
+
     if not image_path:
          logger.error("Failed to generate infographic image.")
-         return {
-            "text": text_result,
-            "image_url": None
-        }
+         raise ExternalServiceError("Failed to generate infographic image")
 
     logger.info("Successfully generated infographic image: %s", image_path)
         
     # Upload to Supabase Storage
     logger.info("Uploading to Supabase Storage...")
-    supabase = get_service_role_client()
     try:
         with open(image_path, 'rb') as f:
             file_content = f.read()
         
         storage_path = f"infographics/{project_id}.png"
-        
-        supabase.storage.from_(BUCKET_NAME).upload(
-            file=file_content,
-            path=storage_path,
-            file_options={"content-type": "image/png", "upsert": "true"}
+        public_url = build_storage_repository().upload_public_asset(
+            bucket_name=BUCKET_NAME,
+            storage_path=storage_path,
+            content=file_content,
+            content_type="image/png",
         )
         
         logger.info("Successfully uploaded to Supabase Storage: %s", storage_path)
-
-        public_url = supabase.storage.from_(BUCKET_NAME).get_public_url(storage_path)
         logger.info("Public URL: %s", public_url)
         
         return {
@@ -160,13 +167,9 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
             "image_url": public_url
         }
         
-    except Exception as e:
-        logger.error("Error uploading to Supabase: %s", e)
-        return {
-            "text": text_result,
-            "image_url": None,
-            "error": str(e)
-        }
+    except Exception as exc:
+        logger.error("Error uploading to Supabase: %s", exc)
+        raise InfraError(f"Failed to upload infographic for project {project_id}") from exc
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

@@ -2,6 +2,10 @@ class DomainError(Exception):
     """Business logic violation (422)."""
 
 
+class NotFoundError(Exception):
+    """Requested resource was not found (404)."""
+
+
 class InfraError(Exception):
     """Database or storage failure (500)."""
 

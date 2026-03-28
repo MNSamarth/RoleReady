@@ -3,7 +3,6 @@ Confluence data ingestion service.
 Fetches Confluence pages, converts to plaintext, chunks, creates embeddings, and stores in PGVector.
 """
 import os
-import uuid
 import time
 import logging
 from typing import List, Dict, Any
@@ -12,9 +11,15 @@ from atlassian import Confluence
 import html2text
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from app.core.supabase import get_service_role_client
-from app.core.embeddings import embed_batch_with_retries, chunked
-from app.models.embedding import Embedding
+from app.core.embeddings import chunked
+from app.core.exceptions import ExternalServiceError, InfraError
+from app.repositories.factory import build_embedding_repository
+from app.services.data_ingestion.common import (
+    build_remote_embedding_rows,
+    delete_embeddings_for_scope,
+    insert_embedding_rows,
+    raise_if_no_embeddings_saved,
+)
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -28,14 +33,10 @@ BATCH_SIZE = 32
 # SUPABASE_URL/KEY managed in app.core.supabase
 # ----------------------------
 
-# Init Supabase client
-supabase = get_service_role_client()
-
-
 def get_confluence_client() -> Confluence:
     """Initialize and return Confluence client."""
     if not all([CONFLUENCE_URL, CONFLUENCE_EMAIL, CONFLUENCE_API_TOKEN]):
-        raise RuntimeError(
+        raise InfraError(
             "Confluence credentials not configured. Set CONFLUENCE_URL, CONFLUENCE_EMAIL, and CONFLUENCE_API_TOKEN environment variables."
         )
     return Confluence(
@@ -93,9 +94,8 @@ def fetch_confluence_page_content(confluence_client: Confluence, page_id: str) -
             "content": full_content,
             "metadata": metadata
         }
-    except Exception as e:
-        logger.error("Error fetching Confluence page %s: %s", page_id, e)
-        raise e
+    except Exception as exc:
+        raise ExternalServiceError(f"Failed to fetch Confluence page {page_id}: {exc}") from exc
 
 
 def fetch_confluence_pages_for_space(confluence_client: Confluence, space_key: str, max_results: int = 1000) -> List[Dict[str, Any]]:
@@ -121,15 +121,16 @@ def fetch_confluence_pages_for_space(confluence_client: Confluence, space_key: s
                 try:
                     page_data = fetch_confluence_page_content(confluence_client, page_id)
                     all_pages.append(page_data)
-                except Exception as e:
-                    logger.warning("Skipping page %s due to error: %s", page_id, e)
+                except ExternalServiceError as exc:
+                    logger.warning("Skipping page %s due to error: %s", page_id, exc)
             
             start += len(result)
             if len(result) < limit:
                 break
-        except Exception as e:
-            logger.error("Error fetching pages at offset %d: %s", start, e)
-            break
+        except Exception as exc:
+            raise ExternalServiceError(
+                f"Failed to fetch Confluence pages for space {space_key} at offset {start}: {exc}"
+            ) from exc
             
     logger.info("Fetched %d total pages from Confluence", len(all_pages))
     return all_pages
@@ -137,28 +138,7 @@ def fetch_confluence_pages_for_space(confluence_client: Confluence, space_key: s
 
 def process_batch(batch, project_id):
     """Embed and prepare rows for Supabase insertion."""
-    texts = [d.page_content for d in batch]
-    embeddings = embed_batch_with_retries(texts)
-
-    rows = []
-    for idx, (doc, emb) in enumerate(zip(batch, embeddings)):
-        doc_id = str(uuid.uuid4())
-        metadata = doc.metadata or {}
-        metadata["excerpt"] = doc.page_content[:512]
-
-        embedding_record = Embedding(
-            id=uuid.UUID(doc_id),
-            vectors=emb,
-            chunk_index=doc.metadata.get("start_index", idx) if doc.metadata else idx,
-            metadata=metadata,
-            project_id=project_id,
-            document_id=None,
-            source='confluence', # Explicitly tracking confluence
-            content=doc.page_content
-        )
-
-        rows.append(embedding_record.model_dump(mode='json'))
-    return rows
+    return build_remote_embedding_rows(batch, project_id=project_id, source="confluence")
 
 
 def process_confluence_space(project_id: str, space_key: str):
@@ -167,14 +147,10 @@ def process_confluence_space(project_id: str, space_key: str):
     Matches the pattern and payload of github_embeddings.py.
     """
     logger.info("Starting Confluence ingestion for space %s (project_id=%s)", space_key, project_id)
+    embedding_repo = build_embedding_repository()
 
-    # 1. Delete existing embeddings for this project and source='confluence'
-    try:
-        logger.info("Deleting existing 'confluence' embeddings for project %s...", project_id)
-        supabase.schema("RoleReady").table("embedding").delete().eq("project_id", project_id).eq("source", "confluence").execute()
-    except Exception as e:
-        logger.error("Error deleting existing embeddings: %s", e)
-        pass
+    logger.info("Deleting existing 'confluence' embeddings for project %s...", project_id)
+    delete_embeddings_for_scope(embedding_repo, project_id=project_id, source="confluence")
 
     start = time.time()
     
@@ -182,11 +158,7 @@ def process_confluence_space(project_id: str, space_key: str):
     confluence_client = get_confluence_client()
     
     # 2. Fetch content
-    try:
-        pages = fetch_confluence_pages_for_space(confluence_client, space_key)
-    except Exception as e:
-        logger.error("Failed to fetch Confluence space %s: %s", space_key, e)
-        raise e
+    pages = fetch_confluence_pages_for_space(confluence_client, space_key)
 
     if not pages:
         logger.warning("No pages found in Confluence space %s", space_key)
@@ -221,40 +193,31 @@ def process_confluence_space(project_id: str, space_key: str):
     for i, batch in enumerate(batches):
         try:
             rows = process_batch(batch, project_id)
-        except Exception as e:
+        except ExternalServiceError as exc:
             embed_errors += 1
-            logger.error("[batch %d] embedding failed: %s", i, e)
+            logger.error("[batch %d] embedding failed: %s", i, exc)
             continue
 
         try:
             if rows:
-                resp = supabase.schema("RoleReady").table("embedding").insert(rows).execute()
-                inserted += len(resp.data)
-                logger.info("[batch %d] inserted %d rows (total=%d)", i, len(resp.data), inserted)
-        except Exception as e:
+                inserted_count = insert_embedding_rows(embedding_repo, rows)
+                inserted += inserted_count
+                logger.info("[batch %d] inserted %d rows (total=%d)", i, inserted_count, inserted)
+        except InfraError as exc:
             db_errors += 1
-            logger.error("[batch %d] DB insert failed: %s: %s", i, type(e).__name__, e)
+            logger.error("[batch %d] DB insert failed: %s", i, exc)
 
     end = time.time()
     elapsed = end - start
     logger.info("Done. Inserted %d rows in %.2fs (embed_errors=%d, db_errors=%d)", inserted, elapsed, embed_errors, db_errors)
 
-    if inserted == 0 and len(docs) > 0:
-        if embed_errors > 0:
-            logger.error("Embedding generation failed for all %d batches.", len(batches))
-        if db_errors > 0:
-            logger.error("All %d database inserts failed. Check Supabase permissions.", db_errors)
-        raise RuntimeError(f"Ingestion produced {len(docs)} chunks but 0 were saved to the database")
+    raise_if_no_embeddings_saved(
+        inserted=inserted,
+        doc_count=len(docs),
+        batch_count=len(batches),
+        embed_errors=embed_errors,
+        db_errors=db_errors,
+        source_label=f"confluence space {space_key}",
+    )
 
     return {"inserted_count": inserted, "elapsed_seconds": elapsed}
-
-
-if __name__ == "__main__":
-    # Test run
-    TEST_PROJECT_ID = "62b9636b-f43c-4b3a-9ee2-14da954368b9"
-    TEST_SPACE_KEY = "DOCS"
-    try:
-        result = process_confluence_space(TEST_PROJECT_ID, TEST_SPACE_KEY)
-        print(f"Result: {result}")
-    except Exception as e:
-        print(f"Test failed: {e}")

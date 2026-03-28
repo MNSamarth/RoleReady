@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 from uuid import UUID
 
@@ -7,7 +7,9 @@ from app.core.auth import (
     ProjectMemberAccess,
     authorize_project_admin,
 )
-from app.services.content_generation.summarization import get_summary_from_db, summarize_embeddings
+from app.repositories.factory import build_content_repository
+from app.services.content_generation.queries import get_project_summary_record
+from app.services.content_generation.summarization import summarize_embeddings
 
 router = APIRouter()
 
@@ -36,24 +38,10 @@ async def generate_summary(request: SummarizationRequest, user: CurrentUser):
     Returns:
         Overall project summary and metadata
     """
-    try:
-        project_id_str = str(request.project_id)
-        await authorize_project_admin(user, project_id_str)
-
-        result = summarize_embeddings(project_id=project_id_str)
-
-        return SummarizationResponse(**result)
-
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=str(e)
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error generating summary: {str(e)}"
-        )
+    project_id_str = str(request.project_id)
+    await authorize_project_admin(user, project_id_str)
+    result = summarize_embeddings(project_id=project_id_str)
+    return SummarizationResponse(**result)
 
 
 @router.get("/{project_id}")
@@ -67,21 +55,4 @@ async def get_existing_summary(access: ProjectMemberAccess):
     Returns:
         Existing summary data if found
     """
-    try:
-        result = get_summary_from_db(access.project_id)
-
-        if not result:
-            raise HTTPException(
-                status_code=404,
-                detail=f"No summary found for project_id: {access.project_id}"
-            )
-
-        return result
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error retrieving summary: {str(e)}"
-        )
+    return get_project_summary_record(build_content_repository(), access.project_id)
