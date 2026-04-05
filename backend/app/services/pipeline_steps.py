@@ -29,10 +29,10 @@ def run_jira_ingestion(project_id: str, jira_project_key: str) -> None:
     process_jira_project(project_id, jira_project_key)
 
 
-def run_github_ingestion(project_id: str, repo_url: str) -> None:
+def run_github_ingestion(project_id: str, repo_url: str, github_token: Optional[str] = None) -> None:
     if not repo_url:
         raise ValueError("repo_url is required for github_ingestion")
-    process_github_repo(project_id, repo_url)
+    process_github_repo(project_id, repo_url, github_token)
 
 
 def run_document_ingestion(project_id: str, document_ids: Optional[list[str]] = None) -> int:

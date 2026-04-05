@@ -39,6 +39,17 @@ def get_jira_client() -> Jira:
         raise InfraError(
             "Jira credentials not configured. Set JIRA_URL, JIRA_EMAIL, and JIRA_API_TOKEN environment variables."
         )
+        
+    # Validate credentials early to prevent silent '0 issues' bug from anonymous fallback
+    import requests
+    res = requests.get(
+        f"{JIRA_URL}/rest/api/3/myself",
+        auth=(JIRA_EMAIL, JIRA_API_TOKEN),
+        headers={"Accept": "application/json"}
+    )
+    if res.status_code == 401:
+        raise InfraError(f"Jira authentication failed (401 Unauthorized) for {JIRA_EMAIL}. Please check JIRA_API_TOKEN in .env.")
+        
     return Jira(
         url=JIRA_URL,
         username=JIRA_EMAIL,
@@ -128,15 +139,33 @@ def fetch_jira_issues_for_project(jira_client: Jira, project_key: str, max_resul
     all_issues = []
     
     logger.info("Fetching Jira issues for project %s...", project_key)
+    import requests
     
     while start_at < max_results:
         try:
-            results = jira_client.jql(
-                jql,
-                start=start_at,
-                limit=max_per_request,
-                fields="key"
+            # Send GET request manually to avoid atlassian-python-api broken POST payload
+            res = requests.get(
+                f"{jira_client.url}/rest/api/3/search/jql",
+                auth=(jira_client.username, jira_client.password),
+                headers={"Accept": "application/json"},
+                params={
+                    "jql": jql,
+                    "startAt": start_at,
+                    "maxResults": max_per_request,
+                    "fields": "key"
+                }
             )
+            
+            if res.status_code == 401:
+                raise ExternalServiceError("Jira Authentication failed (401 Unauthorized). Check JIRA_EMAIL and JIRA_API_TOKEN in .env")
+            if res.status_code == 404:
+                raise ExternalServiceError(f"Project '{project_key}' not found or no permissions (404 Not Found).")
+            
+            # Since GET /rest/api/3/search/jql permits anonymous access and returns 0 issues,
+            # we want to double check if auth fails or there's really no issues.
+            res.raise_for_status()
+            
+            results = res.json()
             issues = results.get("issues", [])
             if not issues:
                 break

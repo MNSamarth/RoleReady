@@ -33,25 +33,20 @@ def dispatch_job(
     params: dict[str, Any],
 ) -> None:
     def run() -> None:
-        if job_type == "github_ingestion":
-            if _as_bool(params.get("run_full_pipeline", False)):
-                queued_repo_url = str(params.get("repo_url", "")).strip()
-                if not queued_repo_url:
+        if job_type == "project_pipeline":
+            logger.info("Running full project pipeline in worker for project %s", project_id)
+            run_project_pipeline(project_id)
+            final_status = get_project_status(project_id)
+            if final_status != "completed":
+                if final_status != "failed":
                     update_project_status(project_id, "failed")
-                    raise ValueError("repo_url is required when run_full_pipeline is enabled")
+                raise RuntimeError(
+                    "Project pipeline did not complete successfully "
+                    f"(project_id={project_id}, final_status={final_status})"
+                )
+            return
 
-                logger.info("Running full project pipeline in worker for project %s", project_id)
-                run_project_pipeline(project_id, github_link_override=queued_repo_url)
-                final_status = get_project_status(project_id)
-                if final_status != "completed":
-                    if final_status != "failed":
-                        update_project_status(project_id, "failed")
-                    raise RuntimeError(
-                        "Project pipeline did not complete successfully "
-                        f"(project_id={project_id}, final_status={final_status})"
-                    )
-                return
-
+        if job_type == "github_ingestion":
             run_github_ingestion(project_id, params.get("repo_url", ""))
             return
         if job_type == "document_ingestion":

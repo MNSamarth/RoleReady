@@ -91,24 +91,20 @@ async def create_project(
         github_link=project.github_link,
         jira_link=project.jira_link,
         confluence_link=project.confluence_link,
+        repository_token=project.repository_token,
     )
     project_id = project_row["id"]
 
     try:
         settings = get_settings()
         if settings.use_cloud_tasks:
-            if project.github_link:
-                gh_job = start_tracked_job(project_id, user.user_id, "github_ingestion")
-                enqueue_tracked_cloud_job(
-                    job_id=gh_job["id"],
-                    job_type="github_ingestion",
-                    project_id=project_id,
-                    params={
-                        "repo_url": project.github_link,
-                        "run_full_pipeline": True,
-                    },
-                )
-                update_project_status(project_id, "ingesting")
+            pipeline_job = start_tracked_job(project_id, user.user_id, "project_pipeline")
+            enqueue_tracked_cloud_job(
+                job_id=pipeline_job["id"],
+                job_type="project_pipeline",
+                project_id=project_id,
+            )
+            update_project_status(project_id, "ingesting")
         else:
             background_tasks.add_task(run_project_pipeline, project_id)
     except Exception as exc:
@@ -156,6 +152,7 @@ async def update_project(project: ProjectUpdate, access: ProjectAdminAccess):
         github_link=project.github_link,
         jira_link=project.jira_link,
         confluence_link=project.confluence_link,
+        repository_token=project.repository_token,
     )
     return ProjectResponse(**row)
 

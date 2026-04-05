@@ -4,6 +4,7 @@ from uuid import UUID
 from datetime import datetime
 
 JobType = Literal[
+    'project_pipeline',
     'github_ingestion',
     'jira_ingestion',
     'confluence_ingestion',

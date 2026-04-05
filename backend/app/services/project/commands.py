@@ -16,6 +16,7 @@ def create_project_record(
     github_link: str | None,
     jira_link: str | None,
     confluence_link: str | None,
+    repository_token: str | None = None,
 ) -> ProjectRow:
     now = datetime.utcnow().isoformat()
     project_data: ProjectRow = {
@@ -26,6 +27,7 @@ def create_project_record(
         "github_link": github_link,
         "jira_link": jira_link,
         "confluence_link": confluence_link,
+        "repository_token": repository_token,
         "status": "created",
         "created_at": now,
         "updated_at": now,
@@ -42,6 +44,7 @@ def update_project_record(
     github_link: str | None,
     jira_link: str | None,
     confluence_link: str | None,
+    repository_token: str | None = None,
 ) -> ProjectRow:
     update_data: dict[str, object] = {}
     if title is not None:
@@ -54,6 +57,8 @@ def update_project_record(
         update_data["jira_link"] = jira_link
     if confluence_link is not None:
         update_data["confluence_link"] = confluence_link
+    if repository_token is not None:
+        update_data["repository_token"] = repository_token
 
     if not update_data:
         raise ValidationError("No updatable fields provided")

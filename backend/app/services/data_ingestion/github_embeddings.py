@@ -27,14 +27,17 @@ def process_batch(batch, project_id=None):
     return build_remote_embedding_rows(batch, project_id=project_id, source="github")
 
 
-def _fetch_repo_content(repo_url: str) -> str:
+def _fetch_repo_content(repo_url: str, github_token: str | None = None) -> str:
     try:
-        _, _, content = ingest(repo_url)
+        if github_token:
+            _, _, content = ingest(repo_url, token=github_token)
+        else:
+            _, _, content = ingest(repo_url)
     except Exception as exc:
         raise ExternalServiceError(f"Failed to ingest repo {repo_url}: {exc}") from exc
     return content
 
-def process_github_repo(project_id, repo_url):
+def process_github_repo(project_id, repo_url, github_token=None):
     logger.info("Starting ingestion for %s (project_id=%s)", repo_url, project_id)
     embedding_repo = build_embedding_repository()
 
@@ -42,7 +45,7 @@ def process_github_repo(project_id, repo_url):
     delete_embeddings_for_scope(embedding_repo, project_id=project_id, source="github")
 
     start = time.time()
-    content = _fetch_repo_content(repo_url)
+    content = _fetch_repo_content(repo_url, github_token)
 
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=1000,

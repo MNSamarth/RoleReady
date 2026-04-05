@@ -11,6 +11,7 @@ class ProjectCreate(BaseModel):
     github_link: Optional[str] = Field(None, description="Optional GitHub repository link")
     jira_link: Optional[str] = Field(None, description="Optional Jira project link")
     confluence_link: Optional[str] = Field(None, description="Optional Confluence space link")
+    repository_token: Optional[str] = Field(None, description="Optional repository token for private repo access")
 
 
 class ProjectUpdate(BaseModel):
@@ -21,6 +22,7 @@ class ProjectUpdate(BaseModel):
     github_link: Optional[str] = Field(None, description="GitHub repository link")
     jira_link: Optional[str] = Field(None, description="Jira project link")
     confluence_link: Optional[str] = Field(None, description="Confluence space link")
+    repository_token: Optional[str] = Field(None, description="Optional repository token for private repo access")
 
 
 class ProjectResponse(BaseModel):

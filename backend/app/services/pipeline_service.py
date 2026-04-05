@@ -11,13 +11,16 @@ poll for progress.
 """
 
 import logging
+import re
 from typing import Optional
 
 from app.core.exceptions import NotFoundError
 from app.services.content_generation.summarization import summarize_embeddings
 from app.services.pipeline_steps import (
+    run_confluence_ingestion,
     run_document_ingestion,
     run_github_ingestion,
+    run_jira_ingestion,
     run_infographic_generation,
     run_mindmap_generation,
     run_tts_generation,
@@ -35,7 +38,17 @@ logger = logging.getLogger(__name__)
 # Data‑ingestion step
 # ---------------------------------------------------------------------------
 
-def _run_ingestion(project_id: str, github_link: Optional[str]) -> bool:
+def _extract_jira_key(url: str) -> str | None:
+    match = re.search(r"/(?:projects|browse)/([^/?#-]+)", url)
+    if match: return match.group(1)
+    return None
+
+def _extract_confluence_space(url: str) -> str | None:
+    match = re.search(r"/spaces/([^/?#]+)", url)
+    if match: return match.group(1)
+    return None
+
+def _run_ingestion(project_id: str, project: dict, github_link_override: Optional[str] = None) -> bool:
     """
     Run all applicable data‑ingestion steps for a project.
 
@@ -43,17 +56,48 @@ def _run_ingestion(project_id: str, github_link: Optional[str]) -> bool:
     """
     success = False
 
-    # 1. GitHub ingestion (if a repo link is configured)
+    github_link = github_link_override if github_link_override is not None else project.get("github_link")
+    github_token = project.get("repository_token")
+
+    # 1. GitHub ingestion
     if github_link:
         try:
             logger.info("Starting GitHub ingestion for project %s …", project_id)
-            run_github_ingestion(project_id, github_link)
+            run_github_ingestion(project_id, github_link, github_token)
             success = True
             logger.info("GitHub ingestion completed for project %s", project_id)
         except Exception as exc:
             logger.error("GitHub ingestion failed for project %s: %s", project_id, exc)
 
-    # 2. Document ingestion (process any uploaded documents)
+    # 2. Jira ingestion
+    if project.get("jira_link"):
+        try:
+            logger.info("Starting Jira ingestion for project %s …", project_id)
+            jira_key = _extract_jira_key(project["jira_link"])
+            if jira_key:
+                run_jira_ingestion(project_id, jira_key)
+                success = True
+                logger.info("Jira ingestion completed for project %s", project_id)
+            else:
+                logger.warning("Could not extract Jira project key from %s", project["jira_link"])
+        except Exception as exc:
+            logger.error("Jira ingestion failed for project %s: %s", project_id, exc)
+
+    # 3. Confluence ingestion
+    if project.get("confluence_link"):
+        try:
+            logger.info("Starting Confluence ingestion for project %s …", project_id)
+            space_key = _extract_confluence_space(project["confluence_link"])
+            if space_key:
+                run_confluence_ingestion(project_id, space_key)
+                success = True
+                logger.info("Confluence ingestion completed for project %s", project_id)
+            else:
+                logger.warning("Could not extract Confluence space key from %s", project["confluence_link"])
+        except Exception as exc:
+            logger.error("Confluence ingestion failed for project %s: %s", project_id, exc)
+
+    # 4. Document ingestion (process any uploaded documents)
     try:
         logger.info("Starting document ingestion for project %s …", project_id)
         inserted = run_document_ingestion(project_id)
@@ -141,7 +185,7 @@ def _run_ai_generation(project_id: str) -> bool:
 def _has_data_sources(project: dict, github_link_override: Optional[str] = None) -> bool:
     """Return True when the project has at least one data source to ingest."""
     github_link = github_link_override if github_link_override is not None else project.get("github_link")
-    if github_link:
+    if github_link or project.get("jira_link") or project.get("confluence_link"):
         return True
 
     return project_has_documents(project["id"])
@@ -194,12 +238,10 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
         )
         return
 
-    github_link = github_link_override if github_link_override is not None else project.get("github_link")
-
     # ── Step 1: Data Ingestion ──────────────────────────────────────────
     update_project_status(project_id, "ingesting")
 
-    ingestion_ok = _run_ingestion(project_id, github_link)
+    ingestion_ok = _run_ingestion(project_id, project, github_link_override)
 
     if not ingestion_ok:
         logger.warning("All ingestion sources failed for project %s – marking failed", project_id)
