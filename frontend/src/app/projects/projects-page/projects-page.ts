@@ -103,18 +103,58 @@ import { OrganizationFacade } from '../../services/organization.facade';
                   <hlm-error>Description is required</hlm-error>
                 </hlm-form-field>
               </div>
-              <hlm-form-field>
-                <label hlmLabel for="github-link">GitHub repository (optional)</label>
-                <input
-                  hlmInput
-                  id="github-link"
-                  type="url"
-                  placeholder="https://github.com/org/repo"
-                  [(ngModel)]="githubLink"
-                  name="githubLink"
-                  class="w-full"
-                />
-              </hlm-form-field>
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <hlm-form-field>
+                  <label hlmLabel for="github-link">GitHub repository (optional)</label>
+                  <input
+                    hlmInput
+                    id="github-link"
+                    type="url"
+                    placeholder="https://github.com/org/repo"
+                    [(ngModel)]="githubLink"
+                    name="githubLink"
+                    class="w-full"
+                  />
+                </hlm-form-field>
+                <hlm-form-field>
+                  <label hlmLabel for="repository-token">GitHub Token (optional)</label>
+                  <input
+                    hlmInput
+                    id="repository-token"
+                    type="password"
+                    placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                    [(ngModel)]="repositoryToken"
+                    name="repositoryToken"
+                    class="w-full"
+                  />
+                </hlm-form-field>
+              </div>
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <hlm-form-field>
+                  <label hlmLabel for="jira-link">Jira Project (optional)</label>
+                  <input
+                    hlmInput
+                    id="jira-link"
+                    type="url"
+                    placeholder="https://your-domain.atlassian.net/jira/software/c/projects/KEY"
+                    [(ngModel)]="jiraLink"
+                    name="jiraLink"
+                    class="w-full"
+                  />
+                </hlm-form-field>
+                <hlm-form-field>
+                  <label hlmLabel for="confluence-link">Confluence Space (optional)</label>
+                  <input
+                    hlmInput
+                    id="confluence-link"
+                    type="url"
+                    placeholder="https://your-domain.atlassian.net/wiki/spaces/KEY"
+                    [(ngModel)]="confluenceLink"
+                    name="confluenceLink"
+                    class="w-full"
+                  />
+                </hlm-form-field>
+              </div>
               <div>
                 <button
                   hlmBtn
@@ -242,6 +282,9 @@ export class ProjectsPage implements OnInit {
   protected projectName = '';
   protected projectDescription = '';
   protected githubLink = '';
+  protected jiraLink = '';
+  protected confluenceLink = '';
+  protected repositoryToken = '';
   protected readonly createError = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
@@ -263,6 +306,9 @@ export class ProjectsPage implements OnInit {
       projectDescription: this.projectDescription.trim(),
       organizationId: orgId,
       githubLink: this.githubLink.trim() || null,
+      jiraLink: this.jiraLink.trim() || null,
+      confluenceLink: this.confluenceLink.trim() || null,
+      repositoryToken: this.repositoryToken.trim() || null,
     });
 
     if (result.error) {

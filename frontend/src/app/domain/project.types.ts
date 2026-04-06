@@ -39,6 +39,7 @@ export interface CreateProjectPayload {
   readonly githubLink?: string | null;
   readonly jiraLink?: string | null;
   readonly confluenceLink?: string | null;
+  readonly repositoryToken?: string | null;
 }
 
 export type ProjectAssetType = 'summary' | 'infographic' | 'mindmap' | 'audio' | 'video';
@@ -56,4 +57,5 @@ export interface UpdateProjectPayload {
   readonly githubLink: string | null;
   readonly jiraLink: string | null;
   readonly confluenceLink: string | null;
+  readonly repositoryToken?: string | null;
 }

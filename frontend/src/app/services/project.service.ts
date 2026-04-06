@@ -82,6 +82,7 @@ export class ProjectService {
       github_link: payload.githubLink ?? null,
       jira_link: payload.jiraLink ?? null,
       confluence_link: payload.confluenceLink ?? null,
+      repository_token: payload.repositoryToken ?? null,
     };
     const result = await this.api.post<ProjectRow>('/api/v1/projects/', body);
     if (result.errorMessage) {
@@ -101,6 +102,7 @@ export class ProjectService {
       github_link: payload.githubLink,
       jira_link: payload.jiraLink,
       confluence_link: payload.confluenceLink,
+      repository_token: payload.repositoryToken ?? null,
     };
     const result = await this.api.put<ProjectRow>(`/api/v1/projects/${projectId}`, body);
     if (result.errorMessage) {
