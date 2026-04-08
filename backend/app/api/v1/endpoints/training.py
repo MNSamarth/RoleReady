@@ -15,6 +15,7 @@ from app.core.auth import (
     get_project_organization_id,
 )
 from app.repositories.factory import build_training_repository
+from app.repositories.factory import build_gamification_repository
 from app.schemas.training import (
     ModuleProgressResponse,
     ModuleProgressUpdate,
@@ -265,8 +266,9 @@ async def update_progress(module_id: UUID, body: ModuleProgressUpdate, access: A
             detail="Only the assignee or an admin can update progress",
         )
 
+    repo = build_training_repository()
     row = update_module_progress_record(
-        build_training_repository(),
+        repo,
         assignment_id=access.assignment_id,
         training_id=access.training_id,
         module_id=str(module_id),
@@ -276,4 +278,29 @@ async def update_progress(module_id: UUID, body: ModuleProgressUpdate, access: A
         score=body.score,
         max_score=body.max_score,
     )
+
+    module_just_completed = (
+        row.get("status") == "completed"
+        and row.get("completed_at") is not None
+        and row.get("completed_at") == row.get("updated_at")
+    )
+    assignment = repo.get_assignment(access.assignment_id)
+    training_just_completed = (
+        assignment.get("status") == "completed"
+        and assignment.get("completed_at") is not None
+        and assignment.get("completed_at") == assignment.get("updated_at")
+    )
+
+    if module_just_completed and access.is_assignee:
+        from app.services.learning_completion import on_module_completed
+        on_module_completed(
+            build_gamification_repository(),
+            user_id=access.user_id,
+            module_id=str(module_id),
+            training_id=access.training_id,
+            training_completed=training_just_completed,
+            score=body.score,
+            max_score=body.max_score,
+        )
+
     return ModuleProgressResponse(**row)

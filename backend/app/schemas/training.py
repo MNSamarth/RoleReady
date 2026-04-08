@@ -144,7 +144,7 @@ class TrainingAssignmentResponse(BaseModel):
     completed_at: Optional[datetime]
     created_at: datetime
     updated_at: datetime
-    progress_pct: int = Field(default=0, description="Computed: completed required modules / total required modules")
+    progress_pct: int = Field(default=0, description="Computed: completed modules / total modules")
     display_name: Optional[str] = Field(default=None, description="User display name from profile")
     avatar_url: Optional[str] = Field(default=None, description="User avatar URL from profile")
 
@@ -182,9 +182,21 @@ class ModuleProgressResponse(BaseModel):
         from_attributes = True
 
 
+class TrainingLeaderboardEntry(BaseModel):
+    user_id: str
+    display_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    progress_pct: int = Field(default=0, ge=0, le=100)
+    status: AssignmentStatus
+
+    class Config:
+        from_attributes = True
+
+
 class TrainingOverviewResponse(BaseModel):
     training: TrainingResponse
     modules: list[TrainingModuleResponse] = Field(default_factory=list)
     viewer_assignment: Optional[TrainingAssignmentResponse] = None
     viewer_progress: list[ModuleProgressResponse] = Field(default_factory=list)
     assignments: list[TrainingAssignmentResponse] = Field(default_factory=list)
+    leaderboard: list[TrainingLeaderboardEntry] = Field(default_factory=list)

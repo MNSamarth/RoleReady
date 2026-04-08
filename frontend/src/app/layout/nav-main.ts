@@ -7,6 +7,7 @@ import {
   lucideLayoutDashboard,
   lucidePlay,
   lucideSettings,
+  lucideTrophy,
 } from '@ng-icons/lucide';
 import { HlmSidebarImports } from '@app/ui/sidebar';
 import type { NavItem } from './nav.config';
@@ -15,7 +16,14 @@ import type { NavItem } from './nav.config';
   selector: 'app-nav-main',
   imports: [HlmSidebarImports, NgIcon, RouterLink, RouterLinkActive],
   providers: [
-    provideIcons({ lucideFolder, lucideHome, lucideLayoutDashboard, lucidePlay, lucideSettings }),
+    provideIcons({
+      lucideFolder,
+      lucideHome,
+      lucideLayoutDashboard,
+      lucidePlay,
+      lucideSettings,
+      lucideTrophy,
+    }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `

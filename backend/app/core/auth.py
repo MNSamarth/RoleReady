@@ -111,6 +111,38 @@ async def check_admin_for_organization(user_id: str, org_id: str) -> None:
         raise HTTPException(status_code=403, detail="Admin role required")
 
 
+async def assert_users_share_organization(requester_id: str, target_user_id: str) -> None:
+    """Raise 403 unless both users share at least one organization."""
+    if requester_id == target_user_id:
+        return
+
+    client = get_service_role_client()
+    requester_resp = (
+        client.table("organization_member")
+        .select("organization_id")
+        .eq("user_id", requester_id)
+        .execute()
+    )
+    requester_org_ids = {
+        row["organization_id"]
+        for row in (requester_resp.data or [])
+        if row.get("organization_id")
+    }
+    if not requester_org_ids:
+        raise HTTPException(status_code=403, detail="No organization membership found")
+
+    shared_org_resp = (
+        client.table("organization_member")
+        .select("id")
+        .eq("user_id", target_user_id)
+        .in_("organization_id", list(requester_org_ids))
+        .limit(1)
+        .execute()
+    )
+    if not shared_org_resp.data:
+        raise HTTPException(status_code=403, detail="Target user is not in your organization")
+
+
 async def get_project_organization_id(project_id: str) -> str:
     """Resolve project_id → organization_id. Raises 404 if not found."""
     client = get_service_role_client()
@@ -222,34 +254,42 @@ async def get_training_context(training_id: str) -> tuple[str, str]:
     return project_id, organization_id
 
 
-async def require_training_member_access(
-    training_id: UUID,
-    user: CurrentUser,
-) -> TrainingAccess:
-    project_id, organization_id = await get_training_context(str(training_id))
+async def authorize_training_member(user: CurrentUser, training_id: str) -> TrainingAccess:
+    project_id, organization_id = await get_training_context(training_id)
     await check_member_of_organization(user.user_id, organization_id)
     return TrainingAccess(
         user_id=user.user_id,
-        training_id=str(training_id),
+        training_id=training_id,
         project_id=project_id,
         organization_id=organization_id,
         is_admin=False,
     )
 
 
-async def require_training_admin_access(
-    training_id: UUID,
-    user: CurrentUser,
-) -> TrainingAccess:
-    project_id, organization_id = await get_training_context(str(training_id))
+async def authorize_training_admin(user: CurrentUser, training_id: str) -> TrainingAccess:
+    project_id, organization_id = await get_training_context(training_id)
     await check_admin_for_organization(user.user_id, organization_id)
     return TrainingAccess(
         user_id=user.user_id,
-        training_id=str(training_id),
+        training_id=training_id,
         project_id=project_id,
         organization_id=organization_id,
         is_admin=True,
     )
+
+
+async def require_training_member_access(
+    training_id: UUID,
+    user: CurrentUser,
+) -> TrainingAccess:
+    return await authorize_training_member(user, str(training_id))
+
+
+async def require_training_admin_access(
+    training_id: UUID,
+    user: CurrentUser,
+) -> TrainingAccess:
+    return await authorize_training_admin(user, str(training_id))
 
 
 TrainingMemberAccess = Annotated[TrainingAccess, Depends(require_training_member_access)]

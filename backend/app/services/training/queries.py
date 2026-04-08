@@ -29,6 +29,7 @@ class TrainingOverviewRow(TypedDict):
     viewer_assignment: TrainingAssignmentRow | None
     viewer_progress: list[ModuleProgressRow]
     assignments: list[TrainingAssignmentRow]
+    leaderboard: list[dict]
 
 
 def list_training_summary_records(
@@ -212,30 +213,22 @@ def build_training_overview(
     training_id = training["id"]
     modules = repo.list_modules([training_id])
 
-    assignments = repo.list_assignments([training_id]) if is_admin else []
+    # Always fetch all assignments for leaderboard
+    all_assignments = repo.list_assignments([training_id])
+
+    # Admin sees full assignment details; members see only their own
+    assignments = all_assignments if is_admin else []
+
     viewer_assignment = next(
-        (
-            assignment
-            for assignment in assignments
-            if assignment["user_id"] == viewer_user_id
-        ),
+        (a for a in all_assignments if a["user_id"] == viewer_user_id),
         None,
     )
 
-    if viewer_assignment is None:
-        viewer_assignment = repo.find_training_assignment(
-            training_id=training_id,
-            user_id=viewer_user_id,
-        )
-
-    progress_assignment_ids = [assignment["id"] for assignment in assignments]
-    if viewer_assignment and viewer_assignment["id"] not in progress_assignment_ids:
-        progress_assignment_ids.append(viewer_assignment["id"])
-
-    progress_rows = repo.list_progress(progress_assignment_ids)
+    all_assignment_ids = [a["id"] for a in all_assignments]
+    progress_rows = repo.list_progress(all_assignment_ids)
     progress_by_assignment_id = compute_assignment_progresses(
         modules=modules,
-        assignments=assignments + ([viewer_assignment] if viewer_assignment else []),
+        assignments=all_assignments,
         progress_rows=progress_rows,
     )
 
@@ -262,12 +255,27 @@ def build_training_overview(
         else None
     )
 
+    # Leaderboard: lightweight summary for ALL assigned users (visible to everyone)
+    user_ids = [a["user_id"] for a in all_assignments]
+    profiles = repo.list_profiles(user_ids)
+    leaderboard = [
+        {
+            "user_id": a["user_id"],
+            "display_name": profiles.get(a["user_id"], {}).get("display_name"),
+            "avatar_url": profiles.get(a["user_id"], {}).get("avatar_url"),
+            "progress_pct": progress_by_assignment_id.get(a["id"], 0),
+            "status": a["status"],
+        }
+        for a in all_assignments
+    ]
+
     return {
         "training": training,
         "modules": sorted(modules, key=lambda row: row["sort_order"]),
         "viewer_assignment": detailed_viewer_assignment,
         "viewer_progress": viewer_progress_rows,
         "assignments": detailed_assignments,
+        "leaderboard": leaderboard,
     }
 
 
@@ -297,39 +305,29 @@ def compute_assignment_progresses(
     assignments: list[TrainingAssignmentRow],
     progress_rows: list[ModuleProgressRow],
 ) -> dict[str, int]:
-    required_module_ids_by_training_id: dict[str, set[str]] = defaultdict(set)
-    module_count_by_training_id: dict[str, int] = defaultdict(int)
-
-    for module in modules:
-        training_id = module["training_id"]
-        module_count_by_training_id[training_id] += 1
-        if module["is_required"]:
-            required_module_ids_by_training_id[training_id].add(module["id"])
-
+    module_ids_by_training_id = _group_module_ids_by_training_id(modules)
     progress_rows_by_assignment_id = _group_progress_by_assignment_id(progress_rows)
 
     progress_by_assignment_id: dict[str, int] = {}
     for assignment in assignments:
         training_id = assignment["training_id"]
-        required_module_ids = required_module_ids_by_training_id.get(training_id, set())
-        total_module_count = module_count_by_training_id.get(training_id, 0)
-
-        if not required_module_ids:
-            progress_by_assignment_id[assignment["id"]] = 100 if total_module_count > 0 else 0
-            continue
-
-        completed_required_module_ids = {
-            progress_row["module_id"]
-            for progress_row in progress_rows_by_assignment_id.get(assignment["id"], [])
-            if progress_row["status"] == "completed"
-            and progress_row["module_id"] in required_module_ids
-        }
-
-        progress_by_assignment_id[assignment["id"]] = round(
-            len(completed_required_module_ids) / len(required_module_ids) * 100
+        module_ids = module_ids_by_training_id.get(training_id, set())
+        completed_module_ids = _completed_module_ids(
+            progress_rows_by_assignment_id.get(assignment["id"], []),
+            module_ids,
+        )
+        progress_by_assignment_id[assignment["id"]] = completion_percentage(
+            completed_count=len(completed_module_ids),
+            total_count=len(module_ids),
         )
 
     return progress_by_assignment_id
+
+
+def completion_percentage(*, completed_count: int, total_count: int) -> int:
+    if total_count <= 0:
+        return 0
+    return round(completed_count / total_count * 100)
 
 
 def average_percent(values: list[int]) -> int:
@@ -344,6 +342,15 @@ def _group_modules_by_training_id(
     grouped: dict[str, list[TrainingModuleRow]] = defaultdict(list)
     for module in modules:
         grouped[module["training_id"]].append(module)
+    return grouped
+
+
+def _group_module_ids_by_training_id(
+    modules: list[TrainingModuleRow],
+) -> dict[str, set[str]]:
+    grouped: dict[str, set[str]] = defaultdict(set)
+    for module in modules:
+        grouped[module["training_id"]].add(module["id"])
     return grouped
 
 
@@ -363,6 +370,17 @@ def _group_progress_by_assignment_id(
     for row in progress_rows:
         grouped[row["assignment_id"]].append(row)
     return grouped
+
+
+def _completed_module_ids(
+    progress_rows: list[ModuleProgressRow],
+    module_ids: set[str],
+) -> set[str]:
+    return {
+        progress_row["module_id"]
+        for progress_row in progress_rows
+        if progress_row["status"] == "completed" and progress_row["module_id"] in module_ids
+    }
 
 
 def _attach_profile(

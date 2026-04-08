@@ -156,12 +156,21 @@ export interface ModuleProgress {
   readonly updatedAt: string;
 }
 
+export interface TrainingLeaderboardEntry {
+  readonly userId: string;
+  readonly displayName: string | null;
+  readonly avatarUrl: string | null;
+  readonly progressPct: number;
+  readonly status: AssignmentStatus;
+}
+
 export interface TrainingOverview {
   readonly training: Training;
   readonly modules: readonly TrainingModule[];
   readonly viewerAssignment: TrainingAssignment | null;
   readonly viewerProgress: readonly ModuleProgress[];
   readonly assignments: readonly TrainingAssignment[];
+  readonly leaderboard: readonly TrainingLeaderboardEntry[];
 }
 
 export interface CreateTrainingFromProjectPayload {

@@ -169,7 +169,7 @@ export function toTrainingCardViewModel(
         ? moduleCountLabel
         : memberDetailLabel(summary.moduleCount, summary.viewerAssignmentStatus),
     moduleCountLabel,
-    progress: resolveTrainingProgress(summary, viewerMode),
+    progress: resolveViewerTrainingProgress(summary),
     accent: trainingStatusToAccent(summary.status),
     imageUrl: cover.url,
     imageAlt: `${summary.title} cover image: ${cover.alt}`,
@@ -205,11 +205,14 @@ export function matchesTrainingCardQuery(training: TrainingCardViewModel, query:
 }
 
 export function resolveTrainingProgress(
-  summary: TrainingSummary,
-  viewerMode: 'admin' | 'member',
+  summary: Pick<TrainingSummary, 'viewerProgressPct'>,
 ): number {
-  return viewerMode === 'admin' ? summary.averageProgressPct : (summary.viewerProgressPct ?? 0);
+  // Card and player surfaces must reflect the authenticated viewer's own progress.
+  // Aggregate org progress belongs in analytics-specific UI instead.
+  return summary.viewerProgressPct ?? 0;
 }
+
+export const resolveViewerTrainingProgress = resolveTrainingProgress;
 
 function memberDetailLabel(moduleCount: number, assignmentStatus: AssignmentStatus | null): string {
   const moduleLabel = formatModuleCountLabel(moduleCount);
