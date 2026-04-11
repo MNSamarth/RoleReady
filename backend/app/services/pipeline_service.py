@@ -3,7 +3,7 @@ Pipeline Service – Orchestrates the automated flow:
 
     Create Project
         → Data Ingestion (GitHub / Documents)
-            → AI Content Generation (summarization → infographic / mindmap / audio)
+            → AI Content Generation (summarization → infographic / mindmap / audio / video)
 
 All steps run in the background and communicate exclusively via ``project_id``.
 The project's ``status`` column is updated at every stage so the frontend can
@@ -24,6 +24,7 @@ from app.services.pipeline_steps import (
     run_infographic_generation,
     run_mindmap_generation,
     run_tts_generation,
+    run_video_generation,
 )
 from app.services.project_status_service import (
     get_project,
@@ -123,12 +124,13 @@ def _run_ai_generation(project_id: str) -> bool:
     Each service reads the project summary (or embeddings) by itself –
     we only pass ``project_id``.
 
-    Returns ``True`` if at least one generation succeeded.
+    Returns ``True`` only when all expected assets were generated successfully.
     """
     summary_ok = False
     infographic_ok = False
     mindmap_ok = False
     audio_ok = False
+    video_ok = False
 
     # 1. Summarization – must run first because other services depend on it
     try:
@@ -175,7 +177,26 @@ def _run_ai_generation(project_id: str) -> bool:
         except Exception as exc:
             logger.error("Audio generation failed for project %s: %s", project_id, exc)
 
-    return summary_ok and infographic_ok and mindmap_ok and audio_ok
+    # 5. Video generation (fullbleed narrated slideshow)
+    try:
+        logger.info("Generating video for project %s …", project_id)
+        project = get_project(project_id)
+        title = (project or {}).get("title") or "Project"
+        description = (project or {}).get("description") or ""
+        prompt = title if not description else f"{title}: {description}"
+        run_video_generation(
+            project_id,
+            prompt=prompt,
+            max_docs=6,
+            require_context=False,
+            max_slides=8,
+        )
+        video_ok = True
+        logger.info("Video generated and saved for project %s", project_id)
+    except Exception as exc:
+        logger.error("Video generation failed for project %s: %s", project_id, exc)
+
+    return summary_ok and infographic_ok and mindmap_ok and audio_ok and video_ok
 
 
 # ---------------------------------------------------------------------------

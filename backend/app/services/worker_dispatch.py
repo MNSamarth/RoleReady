@@ -78,7 +78,7 @@ def dispatch_job(
                 prompt=params.get("prompt", ""),
                 max_docs=params.get("max_docs", 6),
                 require_context=params.get("require_context", True),
-                max_slides=params.get("max_slides", 10),
+                max_slides=params.get("max_slides", 8),
                 voice=params.get("voice", "alloy"),
                 model=params.get("model", "tts-1"),
                 fmt=params.get("format", "mp3"),

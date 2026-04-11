@@ -17,3 +17,5 @@ html2text
 pillow
 moviepy
 imageio-ffmpeg
+edge-tts
+pypdf

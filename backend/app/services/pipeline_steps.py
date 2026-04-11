@@ -9,7 +9,7 @@ from app.services.content_generation.infographic_service import upsert_infograph
 from app.services.content_generation.mindmap import generate_mindmap
 from app.services.content_generation.mindmap_service import upsert_mindmap
 from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
-from app.services.content_generation.video_presentation import generate_and_upload_video_presentation
+from app.services.content_generation.video_generation import generate_and_upload_video_presentation
 from app.services.content_generation.video_service import upsert_video
 from app.services.data_ingestion.confluence_embeddings import process_confluence_space
 from app.services.data_ingestion.document_embeddings import process_documents_for_project
@@ -104,7 +104,7 @@ def run_video_generation(
     prompt: str,
     max_docs: int = 6,
     require_context: bool = True,
-    max_slides: int = 10,
+    max_slides: int = 8,
     voice: str = "alloy",
     model: str = "tts-1",
     fmt: str = "mp3",
