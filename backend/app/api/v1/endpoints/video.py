@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 
 from app.core.auth import CurrentUser, ProjectMemberAccess, authorize_project_admin
 from app.core.config import get_settings
@@ -98,20 +99,22 @@ async def generate_project_video(
         )
         return {"job_id": job_id, "status": "pending"}
 
-    saved = run_tracked_job(
-        job_id=job_id,
-        job_type="video_generation",
-        project_id=project_id_str,
-        runner=lambda: run_video_generation(
-            project_id_str,
-            prompt=prompt,
-            max_docs=max_docs,
-            require_context=require_context,
-            max_slides=max_slides,
-            voice=voice,
-            model=model,
-            fmt=fmt,
-        ),
+    saved = await run_in_threadpool(
+        lambda: run_tracked_job(
+            job_id=job_id,
+            job_type="video_generation",
+            project_id=project_id_str,
+            runner=lambda: run_video_generation(
+                project_id_str,
+                prompt=prompt,
+                max_docs=max_docs,
+                require_context=require_context,
+                max_slides=max_slides,
+                voice=voice,
+                model=model,
+                fmt=fmt,
+            ),
+        )
     )
     return VideoGenerationResponse(
         video_url=str(saved.get("video_url") or ""),

@@ -54,19 +54,19 @@ DEFAULT_COLORS = ["#1E3A8A", "#0F766E", "#6D28D9", "#9A3412", "#0F172A"]
 
 
 def _clamp_resolution(w: int, h: int) -> tuple[int, int]:
-        w = _clamp_int(int(w), 640, 4096)
-        h = _clamp_int(int(h), 360, 2160)
-        return (w, h)
+    w = _clamp_int(int(w), 640, 4096)
+    h = _clamp_int(int(h), 360, 2160)
+    return (w, h)
 
 
 def _estimate_vertex_gemini_image_cost_usd(
-        *,
-        slides: int,
-        width: int,
-        height: int,
-        avg_input_tokens_per_image: int = 2000,
+    *,
+    slides: int,
+    width: int,
+    height: int,
+    avg_input_tokens_per_image: int = 2000,
 ) -> Dict[str, float]:
-        """Estimate Vertex Gemini image-generation cost.
+    """Estimate Vertex Gemini image-generation cost.
 
         Approximation for quick budgeting.
 
@@ -78,28 +78,28 @@ def _estimate_vertex_gemini_image_cost_usd(
             Pricing docs mention 1024x1024 ~= 1290 image tokens; we scale from that.
         """
 
-        slides = _clamp_int(int(slides), 1, 64)
-        width, height = _clamp_resolution(width, height)
+    slides = _clamp_int(int(slides), 1, 64)
+    width, height = _clamp_resolution(width, height)
 
-        input_price_per_m = 0.30
-        image_out_price_per_m = 30.00
+    input_price_per_m = 0.30
+    image_out_price_per_m = 30.00
 
-        base_px = 1024 * 1024
-        base_tokens = 1290.0
-        px = float(width * height)
-        est_output_image_tokens_per_image = base_tokens * (px / float(base_px))
+    base_px = 1024 * 1024
+    base_tokens = 1290.0
+    px = float(width * height)
+    est_output_image_tokens_per_image = base_tokens * (px / float(base_px))
 
-        total_input_tokens = float(slides * max(0, int(avg_input_tokens_per_image)))
-        total_output_image_tokens = float(slides) * est_output_image_tokens_per_image
+    total_input_tokens = float(slides * max(0, int(avg_input_tokens_per_image)))
+    total_output_image_tokens = float(slides) * est_output_image_tokens_per_image
 
-        est_input_cost = (total_input_tokens / 1_000_000.0) * input_price_per_m
-        est_image_cost = (total_output_image_tokens / 1_000_000.0) * image_out_price_per_m
-        return {
-                "est_input_cost_usd": est_input_cost,
-                "est_image_cost_usd": est_image_cost,
-                "est_total_cost_usd": est_input_cost + est_image_cost,
-                "est_output_image_tokens_per_image": est_output_image_tokens_per_image,
-        }
+    est_input_cost = (total_input_tokens / 1_000_000.0) * input_price_per_m
+    est_image_cost = (total_output_image_tokens / 1_000_000.0) * image_out_price_per_m
+    return {
+        "est_input_cost_usd": est_input_cost,
+        "est_image_cost_usd": est_image_cost,
+        "est_total_cost_usd": est_input_cost + est_image_cost,
+        "est_output_image_tokens_per_image": est_output_image_tokens_per_image,
+    }
 
 
 _STOPWORDS = {
@@ -162,9 +162,20 @@ def load_repo_dotenv() -> None:
     """
 
     try:
-        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        env_path = os.path.join(repo_root, ".env")
-        if not os.path.isfile(env_path):
+        # Walk upward a few levels to find the nearest `.env`.
+        here = os.path.abspath(os.path.dirname(__file__))
+        env_path = ""
+        cur = here
+        for _ in range(8):
+            candidate = os.path.join(cur, ".env")
+            if os.path.isfile(candidate):
+                env_path = candidate
+                break
+            parent = os.path.dirname(cur)
+            if not parent or parent == cur:
+                break
+            cur = parent
+        if not env_path:
             return
 
         with open(env_path, "r", encoding="utf-8") as f:
@@ -182,6 +193,13 @@ def load_repo_dotenv() -> None:
                 if k in os.environ and str(os.environ.get(k) or ""):
                     continue
                 os.environ[k] = v
+
+        # Compatibility aliasing: upstream uses SUPABASE_SECRET_KEY.
+        # The generator expects SUPABASE_SERVICE_ROLE_KEY.
+        if not os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+            secret = str(os.environ.get("SUPABASE_SECRET_KEY") or "").strip()
+            if secret:
+                os.environ["SUPABASE_SERVICE_ROLE_KEY"] = secret
     except Exception:
         return
 
@@ -742,7 +760,7 @@ def gemini_embed(
     prompt: str,
     *,
     api_key: str,
-    model: str = "text-embedding-004",
+    model: str = "embedding-001",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
     vertex_location: Optional[str] = None,
@@ -751,7 +769,7 @@ def gemini_embed(
     if backend not in {"ai_studio", "vertex"}:
         backend = "ai_studio"
 
-    model = str(model or "").strip() or "text-embedding-004"
+    model = str(model or "").strip() or "embedding-001"
 
     if backend == "vertex":
         try:
@@ -881,7 +899,7 @@ def match_embedding_context(
     project_id: Optional[str],
     match_count: int,
     rpc_name: str = "match_embedding",
-    embedding_model: str = "text-embedding-004",
+    embedding_model: str = "embedding-001",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
     vertex_location: Optional[str] = None,
@@ -899,7 +917,7 @@ def match_embedding_context(
         payload["filter_project_id"] = project_id
     rows = supabase.rpc(rpc_name, payload)
     if not isinstance(rows, list):
-        return []
+        raise VideoBackendError(f"Supabase RPC {rpc_name} returned non-list: {rows!r}")
     out: List[MatchDoc] = []
     for r in rows:
         if not isinstance(r, dict):
@@ -1694,7 +1712,7 @@ class VideoRequest:
     # Narration style for offline scene generation. (Gemini scene generation is guided separately.)
     narration_style: str = "podcast"  # podcast|lecture
 
-    gemini_embed_model: str = "text-embedding-004"
+    gemini_embed_model: str = "embedding-001"
     gemini_text_model: str = "gemini-2.0-flash"
     gemini_image_model: str = "gemini-2.5-flash-image"
 
@@ -1769,7 +1787,7 @@ def generate_video_from_request_dict(payload: Dict[str, Any]) -> VideoResult:
         documents_summarizer=str(payload.get("documents_summarizer", "auto") or "auto"),
         scenes_provider=str(payload.get("scenes_provider", "auto") or "auto"),
         narration_style=str(payload.get("narration_style", "podcast") or "podcast"),
-        gemini_embed_model=str(payload.get("gemini_embed_model", "text-embedding-004") or "text-embedding-004"),
+        gemini_embed_model=str(payload.get("gemini_embed_model", "embedding-001") or "embedding-001"),
         gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.0-flash") or "gemini-2.0-flash"),
         gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-flash-image") or "gemini-2.5-flash-image"),
         gemini_image_size=str(payload.get("gemini_image_size", "2K") or "2K"),
