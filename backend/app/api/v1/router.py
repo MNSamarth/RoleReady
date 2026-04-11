@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.api.v1.endpoints import analytics, curriculum, engagement, gamification, infographics, ingestion, jobs, mindmap, progress, project, prompts, social, summarization, training, tts, video
+from app.api.v1.endpoints import analytics, architecture, curriculum, engagement, gamification, infographics, ingestion, jobs, mindmap, pinpoint, progress, project, prompts, social, summarization, training, tts, video
 from app.core.auth import get_current_user
 
 v1_router = APIRouter(
@@ -13,7 +13,9 @@ v1_router = APIRouter(
 #   `ProjectMemberAccess` / `ProjectAdminAccess` / org-level helpers.
 
 v1_router.include_router(ingestion.router, prefix="/ingestion", tags=["ingestion"])
+v1_router.include_router(architecture.router, prefix="/architecture", tags=["architecture"])
 v1_router.include_router(infographics.router, prefix="/infographics", tags=["infographics"])
+v1_router.include_router(pinpoint.router, prefix="/pinpoint", tags=["pinpoint"])
 v1_router.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
 v1_router.include_router(mindmap.router, prefix="/mindmap", tags=["mindmap"])
 v1_router.include_router(project.router, prefix="/projects", tags=["projects"])

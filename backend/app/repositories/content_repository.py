@@ -123,6 +123,74 @@ class ContentRepository:
             raise InfraError(f"Failed to save {table_name} for project {project_id}")
         return response.data[0]
 
+    def list_project_rows(
+        self,
+        table_name: str,
+        project_id: str,
+        *,
+        columns: str = "*",
+    ) -> list[dict[str, Any]]:
+        try:
+            response = (
+                self.client.schema("RoleReady")
+                .table(table_name)
+                .select(columns)
+                .eq("project_id", project_id)
+                .execute()
+            )
+        except Exception as exc:
+            raise InfraError(f"Failed to fetch {table_name} rows for project {project_id}: {exc}") from exc
+
+        return [row for row in (response.data or []) if isinstance(row, dict)]
+
+    def delete_project_rows(self, table_name: str, project_id: str) -> int:
+        try:
+            response = (
+                self.client.schema("RoleReady")
+                .table(table_name)
+                .delete()
+                .eq("project_id", project_id)
+                .execute()
+            )
+        except Exception as exc:
+            raise InfraError(f"Failed to delete {table_name} rows for project {project_id}: {exc}") from exc
+
+        return len(response.data or [])
+
+    def replace_project_rows(
+        self,
+        table_name: str,
+        payloads: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not payloads:
+            raise InfraError(f"Cannot save {table_name} without any rows")
+
+        project_id = payloads[0].get("project_id")
+        if not isinstance(project_id, str) or not project_id:
+            raise InfraError(f"Cannot save {table_name} without a project_id")
+
+        for payload in payloads:
+            row_project_id = payload.get("project_id")
+            if row_project_id != project_id:
+                raise InfraError(f"Cannot save {table_name} rows with mixed project_id values")
+
+        self.delete_project_rows(table_name, project_id)
+
+        try:
+            response = (
+                self.client.schema("RoleReady")
+                .table(table_name)
+                .insert(payloads)
+                .execute()
+            )
+        except Exception as exc:
+            raise InfraError(f"Failed to save {table_name} rows for project {project_id}: {exc}") from exc
+
+        if not response.data:
+            raise InfraError(f"Failed to save {table_name} rows for project {project_id}")
+
+        return [row for row in response.data if isinstance(row, dict)]
+
     def is_processed_asset_ready(
         self,
         table_name: str,
