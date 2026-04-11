@@ -19,6 +19,15 @@ PINPOINT_TEMPERATURE = 0.3
 PINPOINT_MAX_OUTPUT_TOKENS = 3200
 
 
+def get_pinpoint_questions_for_project(project_id: str) -> list[dict[str, Any]]:
+    rows = build_content_repository().list_project_rows(
+        "project_pinpoint",
+        project_id,
+        columns="id,project_id,timestamp,clue_1,clue_2,clue_3,answer",
+    )
+    return sorted(rows, key=lambda row: str(row.get("timestamp", "")))
+
+
 def _safe_get_project_summary(project_id: str) -> str:
     try:
         summary_row = get_project_summary_record(build_content_repository(), project_id)
