@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from app.services.content_generation.architecture_service import generate_and_save_architecture
 from app.services.content_generation.generate_infographics import generate_infographic
 from app.services.content_generation.infographic_service import upsert_infographic
 from app.services.content_generation.mindmap import generate_mindmap
 from app.services.content_generation.mindmap_service import upsert_mindmap
+from app.services.content_generation.pinpoint_service import generate_and_save_pinpoint_questions
 from app.services.content_generation.tts_service import generate_and_upload_audio, upsert_audio
 from app.services.content_generation.video_generation import generate_and_upload_video_presentation
 from app.services.content_generation.video_service import upsert_video
@@ -129,3 +131,18 @@ def run_video_generation(
         warning=result.get("warning"),
         metadata={"tts": {"voice": voice, "model": model, "format": fmt}},
     )
+
+
+def run_pinpoint_generation(
+    project_id: str,
+    *,
+    question_count: int = 10,
+) -> list[dict[str, Any]]:
+    return generate_and_save_pinpoint_questions(
+        project_id=project_id,
+        question_count=question_count,
+    )
+
+
+def run_architecture_generation(project_id: str) -> dict[str, Any]:
+    return generate_and_save_architecture(project_id)
