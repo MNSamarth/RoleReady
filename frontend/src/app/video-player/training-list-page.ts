@@ -5,9 +5,9 @@ import { HlmAlertImports } from '@app/ui/alert';
 import { TrainingCardGrid } from '../shared/ui/training-card-grid/training-card-grid';
 import { OrganizationFacade } from '../services/organization.facade';
 import {
+  isViewerAssignedToTraining,
   toTrainingCardViewModel,
-  TRAINING_MANAGER_EMPTY_STATE,
-  TRAINING_PUBLISHED_EMPTY_STATE,
+  TRAINING_ASSIGNED_EMPTY_STATE,
   type TrainingEmptyStateViewModel,
   type TrainingCardViewModel,
 } from '../domain/training-presentation';
@@ -23,7 +23,6 @@ import { TrainingFacade } from '../services/training.facade';
     <div class="mx-auto max-w-7xl space-y-8 px-4 pb-16 sm:px-6 lg:px-8">
       <header class="space-y-2 pt-6">
         <h1 class="text-3xl font-semibold tracking-tight">Trainings</h1>
-        <p class="text-sm text-muted-foreground">All trainings across your organization.</p>
       </header>
 
       @if (errorMessage()) {
@@ -47,15 +46,14 @@ export class TrainingListPage {
   private readonly trainingFacade = inject(TrainingFacade);
   private readonly orgFacade = inject(OrganizationFacade);
 
-  protected readonly emptyState = computed<TrainingEmptyStateViewModel>(() =>
-    this.trainingFacade.viewerMode() === 'admin'
-      ? TRAINING_MANAGER_EMPTY_STATE
-      : TRAINING_PUBLISHED_EMPTY_STATE,
+  protected readonly emptyState = computed<TrainingEmptyStateViewModel>(
+    () => TRAINING_ASSIGNED_EMPTY_STATE,
   );
   protected readonly trainings = computed(() =>
     this.trainingFacade
       .organizationTrainings()
-      .map((training) => toTrainingCardViewModel(training, this.trainingFacade.viewerMode())),
+      .filter(isViewerAssignedToTraining)
+      .map((training) => toTrainingCardViewModel(training, 'member')),
   );
   protected readonly isLoading = this.trainingFacade.organizationTrainingsLoading;
   protected readonly errorMessage = computed(

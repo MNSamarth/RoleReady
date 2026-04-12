@@ -3,6 +3,7 @@ import {
   formatModuleCountLabel,
   formatUpdatedAtLabel,
   getTrainingCoverAsset,
+  isViewerAssignedToTraining,
   resolveViewerTrainingProgress,
   trainingStatusToAccent,
   trainingStatusToHint,
@@ -22,6 +23,7 @@ export class TrainingPlayerFacade {
   );
   readonly trainingLibrary = computed(() =>
     [...this.trainingFacade.organizationTrainings()]
+      .filter(isViewerAssignedToTraining)
       .sort(compareTrainingsForLibrary)
       .map((training) => toTrainingPlayerViewModel(training)),
   );

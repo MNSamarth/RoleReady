@@ -1,4 +1,8 @@
-import { resolveViewerTrainingProgress, toTrainingCardViewModel } from './training-presentation';
+import {
+  isViewerAssignedToTraining,
+  resolveViewerTrainingProgress,
+  toTrainingCardViewModel,
+} from './training-presentation';
 import type { TrainingSummary } from './training.types';
 
 function buildTrainingSummary(overrides: Partial<TrainingSummary> = {}): TrainingSummary {
@@ -38,5 +42,16 @@ describe('training presentation progress', () => {
     );
 
     expect(progress).toBe(0);
+  });
+
+  it('detects whether the viewer is assigned to the training', () => {
+    expect(isViewerAssignedToTraining(buildTrainingSummary())).toBe(true);
+    expect(
+      isViewerAssignedToTraining(
+        buildTrainingSummary({
+          viewerAssignmentId: null,
+        }),
+      ),
+    ).toBe(false);
   });
 });

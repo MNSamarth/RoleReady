@@ -760,7 +760,7 @@ def gemini_embed(
     prompt: str,
     *,
     api_key: str,
-    model: str = "embedding-001",
+    model: str = "gemini-embedding-001",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
     vertex_location: Optional[str] = None,
@@ -769,7 +769,7 @@ def gemini_embed(
     if backend not in {"ai_studio", "vertex"}:
         backend = "ai_studio"
 
-    model = str(model or "").strip() or "embedding-001"
+    model = str(model or "").strip() or "gemini-embedding-001"
 
     if backend == "vertex":
         try:
@@ -899,7 +899,7 @@ def match_embedding_context(
     project_id: Optional[str],
     match_count: int,
     rpc_name: str = "match_embedding",
-    embedding_model: str = "embedding-001",
+    embedding_model: str = "gemini-embedding-001",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
     vertex_location: Optional[str] = None,
@@ -1712,7 +1712,7 @@ class VideoRequest:
     # Narration style for offline scene generation. (Gemini scene generation is guided separately.)
     narration_style: str = "podcast"  # podcast|lecture
 
-    gemini_embed_model: str = "embedding-001"
+    gemini_embed_model: str = "gemini-embedding-001"
     gemini_text_model: str = "gemini-2.0-flash"
     gemini_image_model: str = "gemini-2.5-flash-image"
 
@@ -1787,7 +1787,7 @@ def generate_video_from_request_dict(payload: Dict[str, Any]) -> VideoResult:
         documents_summarizer=str(payload.get("documents_summarizer", "auto") or "auto"),
         scenes_provider=str(payload.get("scenes_provider", "auto") or "auto"),
         narration_style=str(payload.get("narration_style", "podcast") or "podcast"),
-        gemini_embed_model=str(payload.get("gemini_embed_model", "embedding-001") or "embedding-001"),
+        gemini_embed_model=str(payload.get("gemini_embed_model", "gemini-embedding-001") or "gemini-embedding-001"),
         gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.0-flash") or "gemini-2.0-flash"),
         gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-flash-image") or "gemini-2.5-flash-image"),
         gemini_image_size=str(payload.get("gemini_image_size", "2K") or "2K"),

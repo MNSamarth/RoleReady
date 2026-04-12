@@ -39,6 +39,7 @@ import type { TrainingSummary } from '../../domain/training.types';
 import { InfographicFacade } from '../../services/infographic.facade';
 import { MindmapFacade } from '../../services/mindmap.facade';
 import { AudioFacade } from '../../services/audio.facade';
+import { VideoFacade } from '../../services/video.facade';
 import { JobRealtimeService } from '../../services/job-realtime.service';
 import { getSupabaseClientState } from '../../lib/supabase.client';
 import { isProjectStatus } from '../../domain/project.types';
@@ -75,6 +76,7 @@ import { ExportService } from '../../services/export.service';
     InfographicFacade,
     MindmapFacade,
     AudioFacade,
+    VideoFacade,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -702,41 +704,125 @@ import { ExportService } from '../../services/export.service';
           </div>
         </section>
 
-        <!-- Slide -->
+        <!-- Video -->
         <section hlmCard>
           <div hlmCardHeader>
             <div class="flex items-center justify-between">
               <div>
-                <h2 hlmCardTitle>Slide</h2>
-                <p hlmCardDescription>AI-generated slide overview of this project.</p>
+                <h2 hlmCardTitle>Video</h2>
+                <p hlmCardDescription>AI-generated narrated slideshow video of this project.</p>
               </div>
+              @if (videoFacade.video()?.videoUrl) {
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="isExportingVideo()"
+                  (click)="exportVideo()"
+                  aria-label="Download video"
+                >
+                  <ng-icon name="lucideDownload" />
+                  {{ isExportingVideo() ? 'Downloading...' : 'Download MP4' }}
+                </button>
+              }
             </div>
           </div>
           <div hlmCardContent>
-            <div class="space-y-3 py-2">
-              <p class="text-sm text-muted-foreground">
-                TODO: No slide has been generated for this project yet.
-              </p>
-            </div>
-          </div>
-        </section>
+            @if (isAssetBootstrapLoading() || videoFacade.isLoading()) {
+              <div class="space-y-2" role="status" aria-label="Loading video">
+                <hlm-skeleton class="aspect-video w-full rounded-md" />
+                <hlm-skeleton class="h-4 w-48" />
+              </div>
+            } @else if (videoFacade.generationStatus() === 'failed') {
+              <div hlmAlert variant="destructive" class="flex items-start justify-between">
+                <div class="flex items-start gap-2">
+                  <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                  <p hlmAlertDescription>
+                    {{ videoFacade.generationError() ?? 'Video generation failed.' }}
+                  </p>
+                </div>
+                <button
+                  hlmBtn
+                  variant="ghost"
+                  size="icon-sm"
+                  (click)="videoFacade.dismissError()"
+                  aria-label="Dismiss error"
+                >
+                  <ng-icon name="lucideX" />
+                </button>
+              </div>
+            } @else if (videoFacade.video(); as video) {
+              @if (videoFacade.isGenerating()) {
+                <div
+                  class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
+                >
+                  <hlm-spinner class="text-xs" />
+                  <span class="text-xs text-muted-foreground">Regenerating video...</span>
+                </div>
+              }
+              <div
+                [class.opacity-50]="videoFacade.isGenerating()"
+                [class.pointer-events-none]="videoFacade.isGenerating()"
+                class="transition-opacity"
+              >
+                @if (video.videoUrl) {
+                  <video
+                    controls
+                    preload="metadata"
+                    class="aspect-video w-full rounded-md bg-black"
+                    [src]="video.videoUrl"
+                  >
+                    Your browser does not support the video element.
+                  </video>
+                  <p class="mt-2 text-xs text-muted-foreground">
+                    {{ video.slideCount }} slide{{ video.slideCount === 1 ? '' : 's' }} &middot;
+                    Retrieved {{ video.retrievedCount }} context chunk{{
+                      video.retrievedCount === 1 ? '' : 's'
+                    }}
+                  </p>
+                  @if (video.warning) {
+                    <p class="text-xs text-muted-foreground">{{ video.warning }}</p>
+                  }
+                } @else {
+                  <p class="text-sm text-muted-foreground py-2">Video is being processed.</p>
+                }
+              </div>
+            } @else if (videoFacade.isGenerating()) {
+              <div class="flex items-center gap-3 py-6">
+                <hlm-spinner class="text-sm" />
+                <div>
+                  <p class="text-sm font-medium">
+                    @switch (videoFacade.generationStatus()) {
+                      @case ('pending') {
+                        Queued — waiting to start...
+                      }
+                      @case ('running') {
+                        Generating video...
+                      }
+                      @default {
+                        Processing...
+                      }
+                    }
+                  </p>
+                  <p class="text-xs text-muted-foreground">
+                    This updates automatically when ready.
+                  </p>
+                </div>
+              </div>
+            } @else {
+              <div class="space-y-3 py-2">
+                <p class="text-sm text-muted-foreground">
+                  No video has been generated for this project yet.
+                </p>
+              </div>
+            }
 
-        <!-- Wiki -->
-        <section hlmCard>
-          <div hlmCardHeader>
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 hlmCardTitle>Slide</h2>
-                <p hlmCardDescription>AI-generated slide overview of this project.</p>
+            @if (videoError()) {
+              <div hlmAlert variant="destructive" class="mt-4">
+                <ng-icon hlm hlmAlertIcon name="lucideCircleAlert" />
+                <p hlmAlertDescription>{{ videoError() }}</p>
               </div>
-            </div>
-          </div>
-          <div hlmCardContent>
-            <div class="space-y-3 py-2">
-              <p class="text-sm text-muted-foreground">
-                TODO: No slide has been generated for this project yet.
-              </p>
-            </div>
+            }
           </div>
         </section>
       }
@@ -754,6 +840,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly infographicFacade = inject(InfographicFacade);
   protected readonly mindmapFacade = inject(MindmapFacade);
   protected readonly audioFacade = inject(AudioFacade);
+  protected readonly videoFacade = inject(VideoFacade);
   private readonly exportService = inject(ExportService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -771,8 +858,10 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly infographicError = signal<string | null>(null);
   protected readonly mindmapError = signal<string | null>(null);
   protected readonly audioError = signal<string | null>(null);
+  protected readonly videoError = signal<string | null>(null);
   protected readonly isExportingInfographic = signal(false);
   protected readonly isExportingAudio = signal(false);
+  protected readonly isExportingVideo = signal(false);
   protected readonly mindmapScale = signal(1);
   protected readonly mindmapOffsetX = signal(0);
   protected readonly mindmapOffsetY = signal(0);
@@ -829,6 +918,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     if (generating === 'infographic') this.infographicFacade.generationStatus.set('pending');
     if (generating === 'mindmap') this.mindmapFacade.generationStatus.set('pending');
     if (generating === 'audio') this.audioFacade.generationStatus.set('pending');
+    if (generating === 'video') this.videoFacade.generationStatus.set('pending');
 
     // Clear the hint from the URL so a page refresh does not re-trigger pending state.
     if (generating) {
@@ -921,16 +1011,20 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       this.infographicError.set(null);
       this.mindmapError.set(null);
       this.audioError.set(null);
+      this.videoError.set(null);
 
       try {
-        const [infographicLoadError, mindmapLoadError, audioLoadError] = await Promise.all([
-          this.infographicFacade.loadInfographic(project.id),
-          this.mindmapFacade.loadMindmap(project.id),
-          this.audioFacade.loadAudio(project.id),
-        ]);
+        const [infographicLoadError, mindmapLoadError, audioLoadError, videoLoadError] =
+          await Promise.all([
+            this.infographicFacade.loadInfographic(project.id),
+            this.mindmapFacade.loadMindmap(project.id),
+            this.audioFacade.loadAudio(project.id),
+            this.videoFacade.loadVideo(project.id),
+          ]);
         if (infographicLoadError) this.infographicError.set(infographicLoadError.message);
         if (mindmapLoadError) this.mindmapError.set(mindmapLoadError.message);
         if (audioLoadError) this.audioError.set(audioLoadError.message);
+        if (videoLoadError) this.videoError.set(videoLoadError.message);
 
         // Content is loaded — stop showing skeletons so regen UI can appear.
         this.isAssetBootstrapLoading.set(false);
@@ -942,6 +1036,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
           this.infographicFacade.checkForActiveJob(project.id),
           this.mindmapFacade.checkForActiveJob(project.id),
           this.audioFacade.checkForActiveJob(project.id),
+          this.videoFacade.checkForActiveJob(project.id),
         ]);
       } finally {
         // Safety net: ensure skeletons are removed even if checkForActiveJob throws.
@@ -1061,7 +1156,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       created: 'Pipeline is starting\u2026',
       ingesting: 'Ingesting project data\u2026',
       ingestion_completed: 'Data ingestion complete. Starting AI generation\u2026',
-      generating_assets: 'Generating AI content (infographic, mindmap, audio)\u2026',
+      generating_assets: 'Generating AI content (infographic, mindmap, audio, video)\u2026',
     };
     return msgs[status] ?? 'Processing\u2026';
   }
@@ -1165,6 +1260,23 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       console.error('[ProjectDetailPage] Failed to export audio:', error);
     } finally {
       this.isExportingAudio.set(false);
+    }
+  }
+
+  protected async exportVideo(): Promise<void> {
+    const video = this.videoFacade.video();
+    if (!video?.videoUrl) return;
+
+    const projectName = this.project()?.projectName ?? 'project';
+    const filename = `${this.slugify(projectName)}-video.mp4`;
+
+    this.isExportingVideo.set(true);
+    try {
+      await this.exportService.downloadFromUrl(video.videoUrl, filename);
+    } catch (error) {
+      console.error('[ProjectDetailPage] Failed to export video:', error);
+    } finally {
+      this.isExportingVideo.set(false);
     }
   }
 

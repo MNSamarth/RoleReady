@@ -19,6 +19,7 @@ import {
   lucideGithub,
   lucideImage,
   lucidePenLine,
+  lucidePlay,
   lucideRotateCcw,
 } from '@ng-icons/lucide';
 import { BrnCheckboxImports } from '@spartan-ng/brain/checkbox';
@@ -35,12 +36,13 @@ import { OrganizationFacade } from '../../services/organization.facade';
 import { InfographicFacade } from '../../services/infographic.facade';
 import { MindmapFacade } from '../../services/mindmap.facade';
 import { AudioFacade } from '../../services/audio.facade';
+import { VideoFacade } from '../../services/video.facade';
 import { JobRealtimeService } from '../../services/job-realtime.service';
 import { PromptFacade } from '../../services/prompt.facade';
 import { OUTPUT_TO_PROMPT_TYPE, type PromptType } from '../../domain/prompt.types';
 
 type SourceKey = 'github' | 'jira' | 'confluence';
-type OutputType = 'infographic' | 'mindmap' | 'audio';
+type OutputType = 'infographic' | 'mindmap' | 'audio' | 'video';
 
 interface SourceOption {
   readonly key: SourceKey;
@@ -53,6 +55,7 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
   { key: 'infographic', label: 'Infographic', icon: 'lucideImage' },
   { key: 'mindmap', label: 'Mindmap', icon: 'lucideGitBranch' },
   { key: 'audio', label: 'Audio', icon: 'lucideAudioLines' },
+  { key: 'video', label: 'Video', icon: 'lucidePlay' },
 ];
 
 // TODO: Remove this temporary confirmation once dedicated billing keys are configured per environment.
@@ -80,6 +83,7 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
     InfographicFacade,
     MindmapFacade,
     AudioFacade,
+    VideoFacade,
     PromptFacade,
     provideIcons({
       lucideArrowLeft,
@@ -90,6 +94,7 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
       lucideGithub,
       lucideImage,
       lucidePenLine,
+      lucidePlay,
       lucideRotateCcw,
     }),
   ],
@@ -315,6 +320,7 @@ export class ProjectGeneratePage implements OnInit {
   private readonly infographicFacade = inject(InfographicFacade);
   private readonly mindmapFacade = inject(MindmapFacade);
   private readonly audioFacade = inject(AudioFacade);
+  private readonly videoFacade = inject(VideoFacade);
   protected readonly promptFacade = inject(PromptFacade);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -400,7 +406,12 @@ export class ProjectGeneratePage implements OnInit {
     const output = this.selectedOutputType();
     if (sources.size === 0 || output === null) return false;
 
-    return output === 'infographic' || output === 'mindmap' || output === 'audio';
+    return (
+      output === 'infographic' ||
+      output === 'mindmap' ||
+      output === 'audio' ||
+      output === 'video'
+    );
   });
 
   protected readonly canGenerate = computed(() => this.isSupportedCombination());
@@ -455,6 +466,8 @@ export class ProjectGeneratePage implements OnInit {
       error = await this.mindmapFacade.generateMindmap(proj.id, queryBase);
     } else if (output === 'audio') {
       error = await this.audioFacade.generateAudio(proj.id);
+    } else if (output === 'video') {
+      error = await this.videoFacade.generateVideo(proj.id);
     }
 
     this.isSubmitting.set(false);

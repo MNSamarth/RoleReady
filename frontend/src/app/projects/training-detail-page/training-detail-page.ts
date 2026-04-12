@@ -64,6 +64,7 @@ interface ModuleContent {
   readonly imageUrl: string | null;
   readonly audioUrl: string | null;
   readonly audioFormat: string | null;
+  readonly videoUrl: string | null;
 }
 
 interface RankedLearner {
@@ -438,16 +439,27 @@ const RANK_ICON: Record<number, string> = {
                         </div>
                       }
                       @case ('video') {
-                        <div
-                          class="flex aspect-video items-center justify-center rounded-xl border border-dashed bg-muted/30"
-                        >
-                          <div class="space-y-2 text-center">
-                            <ng-icon name="lucidePlay" class="text-3xl text-muted-foreground" />
-                            <p class="text-sm text-muted-foreground">
-                              Video playback is not yet available.
-                            </p>
+                        @if (activeContent()!.videoUrl) {
+                          <video
+                            controls
+                            preload="metadata"
+                            class="aspect-video w-full rounded-xl bg-black"
+                            [src]="activeContent()!.videoUrl!"
+                          >
+                            Your browser does not support video playback.
+                          </video>
+                        } @else {
+                          <div
+                            class="flex aspect-video items-center justify-center rounded-xl border border-dashed bg-muted/30"
+                          >
+                            <div class="space-y-2 text-center">
+                              <ng-icon name="lucidePlay" class="text-3xl text-muted-foreground" />
+                              <p class="text-sm text-muted-foreground">
+                                Video is still being generated.
+                              </p>
+                            </div>
                           </div>
-                        </div>
+                        }
                       }
                       @default {
                         <p class="py-4 text-center text-sm text-muted-foreground">
@@ -937,6 +949,9 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
     if (mod.moduleType === 'audio' && this.activeSessionId) {
       this.attachAudioTracker(mod.id);
     }
+    if (mod.moduleType === 'video' && this.activeSessionId) {
+      this.attachVideoTracker(mod.id);
+    }
 
     setTimeout(() => {
       document
@@ -1017,6 +1032,29 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
     }, 100);
   }
 
+  private attachVideoTracker(moduleId: string): void {
+    if (!this.activeSessionId) return;
+    this.mediaTracker.attach({
+      sessionId: this.activeSessionId,
+      stepId: moduleId,
+      mediaType: 'video',
+    });
+
+    setTimeout(() => {
+      const video = document.querySelector<HTMLVideoElement>('app-training-detail-page video');
+      if (!video) return;
+      video.addEventListener('play', () => this.mediaTracker.onPlay(video.currentTime));
+      video.addEventListener('pause', () => this.mediaTracker.onPause(video.currentTime));
+      video.addEventListener('seeked', () =>
+        this.mediaTracker.onSeek(video.currentTime, video.currentTime),
+      );
+      video.addEventListener('ended', () => this.mediaTracker.onPlaybackEnd(video.duration));
+      video.addEventListener('timeupdate', () =>
+        this.mediaTracker.updatePosition(video.currentTime),
+      );
+    }, 100);
+  }
+
   private async fetchModuleContent(type: string, projectId: string): Promise<ModuleContent | null> {
     switch (type) {
       case 'summary': {
@@ -1024,7 +1062,14 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
           `/api/v1/summarization/${projectId}`,
         );
         return r.data
-          ? { type, text: r.data.content, imageUrl: null, audioUrl: null, audioFormat: null }
+          ? {
+              type,
+              text: r.data.content,
+              imageUrl: null,
+              audioUrl: null,
+              audioFormat: null,
+              videoUrl: null,
+            }
           : null;
       }
       case 'infographic': {
@@ -1038,13 +1083,21 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
               imageUrl: r.data.image_url,
               audioUrl: null,
               audioFormat: null,
+              videoUrl: null,
             }
           : null;
       }
       case 'mindmap': {
         const r = await this.api.get<{ mermaid: string | null }>(`/api/v1/mindmap/${projectId}`);
         return r.data
-          ? { type, text: r.data.mermaid, imageUrl: null, audioUrl: null, audioFormat: null }
+          ? {
+              type,
+              text: r.data.mermaid,
+              imageUrl: null,
+              audioUrl: null,
+              audioFormat: null,
+              videoUrl: null,
+            }
           : null;
       }
       case 'audio': {
@@ -1060,13 +1113,34 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
               imageUrl: null,
               audioUrl: r.data.audio_url,
               audioFormat: r.data.format,
+              videoUrl: null,
             }
           : null;
       }
-      case 'video':
-        return { type, text: null, imageUrl: null, audioUrl: null, audioFormat: null };
+      case 'video': {
+        const r = await this.api.get<{
+          video_url: string | null;
+        }>(`/api/v1/video/${projectId}`);
+        return r.data
+          ? {
+              type,
+              text: null,
+              imageUrl: null,
+              audioUrl: null,
+              audioFormat: null,
+              videoUrl: r.data.video_url,
+            }
+          : null;
+      }
       default:
-        return { type, text: null, imageUrl: null, audioUrl: null, audioFormat: null };
+        return {
+          type,
+          text: null,
+          imageUrl: null,
+          audioUrl: null,
+          audioFormat: null,
+          videoUrl: null,
+        };
     }
   }
 

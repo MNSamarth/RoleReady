@@ -53,6 +53,11 @@ export const TRAINING_PUBLISHED_EMPTY_STATE: TrainingEmptyStateViewModel = {
   description: 'Published trainings available to you will appear here.',
 };
 
+export const TRAINING_ASSIGNED_EMPTY_STATE: TrainingEmptyStateViewModel = {
+  title: 'No assigned trainings yet',
+  description: 'Trainings assigned to you will appear here once your manager adds them.',
+};
+
 export const TRAINING_ARCHIVED_EMPTY_STATE: TrainingEmptyStateViewModel = {
   title: 'No archived trainings yet',
   description: 'Archived trainings will appear here after completion or retirement.',
@@ -213,6 +218,12 @@ export function resolveTrainingProgress(
 }
 
 export const resolveViewerTrainingProgress = resolveTrainingProgress;
+
+export function isViewerAssignedToTraining(
+  summary: Pick<TrainingSummary, 'viewerAssignmentId'>,
+): boolean {
+  return summary.viewerAssignmentId !== null;
+}
 
 function memberDetailLabel(moduleCount: number, assignmentStatus: AssignmentStatus | null): string {
   const moduleLabel = formatModuleCountLabel(moduleCount);
