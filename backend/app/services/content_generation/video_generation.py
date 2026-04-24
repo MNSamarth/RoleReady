@@ -572,15 +572,32 @@ def _http_json_generate(
     timeout_s: int,
 ) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent"
+
+    # Thinking models (gemini-2.5-pro) use output tokens for internal reasoning.
+    # Scale up the budget so the actual text response still has room.
+    _is_thinking = any(model.startswith(p) for p in ("gemini-2.5-pro", "gemini-2.0-pro"))
+    _MAX_THINKING_BUDGET = 24576  # keep well under API ceiling of 32768
+    if _is_thinking:
+        thinking_budget = min(max_output_tokens * 8, _MAX_THINKING_BUDGET)
+        effective_max_tokens = max_output_tokens + thinking_budget
+    else:
+        effective_max_tokens = max_output_tokens
+
+    generation_config: Dict[str, Any] = {
+        "temperature": float(temperature),
+        "maxOutputTokens": int(effective_max_tokens),
+    }
+    if _is_thinking:
+        generation_config["thinkingConfig"] = {
+            "thinkingBudget": int(thinking_budget),
+        }
+
     data = _http_json(
         url,
         headers={"x-goog-api-key": api_key},
         body={
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": float(temperature),
-                "maxOutputTokens": int(max_output_tokens),
-            },
+            "generationConfig": generation_config,
         },
         timeout_s=int(timeout_s),
     )
@@ -591,7 +608,12 @@ def _http_json_generate(
         .get("content", {})
         .get("parts", [])
     )
-    raw = "".join([str(p.get("text", "")) for p in parts if isinstance(p, dict)]).strip()
+    # For thinking models, filter out thought parts (thought: true) and keep only text output
+    raw = "".join([
+        str(p.get("text", ""))
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought", False)
+    ]).strip()
     return raw
 
 
@@ -1431,7 +1453,7 @@ def generate_gemini_slide_images(
     scenes: List[Dict[str, str]],
     out_dir: str,
     gemini_api_key: str,
-    model: str = "gemini-2.5-pro",
+    model: str = "gemini-3-pro-image-preview",
     image_size: str = "1K",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
@@ -1451,10 +1473,10 @@ def generate_gemini_slide_images(
     if backend not in {"ai_studio", "vertex"}:
         backend = "ai_studio"
 
-    model = str(model or "").strip() or "gemini-2.5-pro"
+    model = str(model or "").strip() or "gemini-3-pro-image-preview"
     if backend == "vertex":
         # For Vertex AI, some SDK versions require fully-qualified model names.
-        # Example: publishers/google/models/gemini-2.5-pro
+        # Example: publishers/google/models/gemini-3-pro-image-preview
         if "/" not in model:
             model = f"publishers/google/models/{model}"
 
@@ -1714,7 +1736,7 @@ class VideoRequest:
 
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_text_model: str = "gemini-2.5-pro"
-    gemini_image_model: str = "gemini-2.5-pro"
+    gemini_image_model: str = "gemini-3-pro-image-preview"
 
     # Gemini image output size tier. Higher sizes cost more.
     gemini_image_size: str = "2K"  # 1K|2K|4K
@@ -1789,7 +1811,7 @@ def generate_video_from_request_dict(payload: Dict[str, Any]) -> VideoResult:
         narration_style=str(payload.get("narration_style", "podcast") or "podcast"),
         gemini_embed_model=str(payload.get("gemini_embed_model", "gemini-embedding-001") or "gemini-embedding-001"),
         gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.5-pro") or "gemini-2.5-pro"),
-        gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-pro") or "gemini-2.5-pro"),
+        gemini_image_model=str(payload.get("gemini_image_model", "gemini-3-pro-image-preview") or "gemini-3-pro-image-preview"),
         gemini_image_size=str(payload.get("gemini_image_size", "2K") or "2K"),
         image_provider=str(payload.get("image_provider", "auto") or "auto"),
         gemini_backend=str(payload.get("gemini_backend", "ai_studio") or "ai_studio"),

@@ -63,11 +63,16 @@ def generate_content_or_raise(
 
     # For thinking models, scale up max_output_tokens so thinking doesn't
     # consume the entire budget and leave text empty.
+    _MAX_THINKING_BUDGET = 24576  # API ceiling is 32768; keep margin
     if max_output_tokens is not None:
         if _is_thinking_model(model):
-            config_kwargs["max_output_tokens"] = max_output_tokens * _THINKING_TOKEN_MULTIPLIER
+            thinking_budget = min(
+                max_output_tokens * (_THINKING_TOKEN_MULTIPLIER - 1),
+                _MAX_THINKING_BUDGET,
+            )
+            config_kwargs["max_output_tokens"] = max_output_tokens + thinking_budget
             config_kwargs["thinking_config"] = genai.types.ThinkingConfig(
-                thinking_budget=max_output_tokens * (_THINKING_TOKEN_MULTIPLIER - 1),
+                thinking_budget=thinking_budget,
             )
         else:
             config_kwargs["max_output_tokens"] = max_output_tokens
