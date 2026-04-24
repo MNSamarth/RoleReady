@@ -30,8 +30,8 @@ export interface TrainingPlayerEmptyStateViewModel {
 }
 
 export const TRAINING_LIBRARY_EMPTY_STATE: TrainingPlayerEmptyStateViewModel = {
-  title: 'No trainings yet',
-  description: 'Create a training from a project to build a curriculum with modules for your team.',
+  title: 'No assigned trainings yet',
+  description: 'Trainings assigned to you will appear here once your manager adds them.',
 };
 
 export const TRAINING_RESOURCES_EMPTY_STATE: TrainingPlayerEmptyStateViewModel = {

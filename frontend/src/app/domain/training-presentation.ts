@@ -53,6 +53,11 @@ export const TRAINING_PUBLISHED_EMPTY_STATE: TrainingEmptyStateViewModel = {
   description: 'Published trainings available to you will appear here.',
 };
 
+export const TRAINING_ASSIGNED_EMPTY_STATE: TrainingEmptyStateViewModel = {
+  title: 'No assigned trainings yet',
+  description: 'Trainings assigned to you will appear here once your manager adds them.',
+};
+
 export const TRAINING_ARCHIVED_EMPTY_STATE: TrainingEmptyStateViewModel = {
   title: 'No archived trainings yet',
   description: 'Archived trainings will appear here after completion or retirement.',
@@ -169,7 +174,7 @@ export function toTrainingCardViewModel(
         ? moduleCountLabel
         : memberDetailLabel(summary.moduleCount, summary.viewerAssignmentStatus),
     moduleCountLabel,
-    progress: resolveTrainingProgress(summary, viewerMode),
+    progress: resolveViewerTrainingProgress(summary),
     accent: trainingStatusToAccent(summary.status),
     imageUrl: cover.url,
     imageAlt: `${summary.title} cover image: ${cover.alt}`,
@@ -205,10 +210,19 @@ export function matchesTrainingCardQuery(training: TrainingCardViewModel, query:
 }
 
 export function resolveTrainingProgress(
-  summary: TrainingSummary,
-  viewerMode: 'admin' | 'member',
+  summary: Pick<TrainingSummary, 'viewerProgressPct'>,
 ): number {
-  return viewerMode === 'admin' ? summary.averageProgressPct : (summary.viewerProgressPct ?? 0);
+  // Card and player surfaces must reflect the authenticated viewer's own progress.
+  // Aggregate org progress belongs in analytics-specific UI instead.
+  return summary.viewerProgressPct ?? 0;
+}
+
+export const resolveViewerTrainingProgress = resolveTrainingProgress;
+
+export function isViewerAssignedToTraining(
+  summary: Pick<TrainingSummary, 'viewerAssignmentId'>,
+): boolean {
+  return summary.viewerAssignmentId !== null;
 }
 
 function memberDetailLabel(moduleCount: number, assignmentStatus: AssignmentStatus | null): string {

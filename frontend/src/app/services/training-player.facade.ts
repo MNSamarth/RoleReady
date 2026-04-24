@@ -3,7 +3,8 @@ import {
   formatModuleCountLabel,
   formatUpdatedAtLabel,
   getTrainingCoverAsset,
-  resolveTrainingProgress,
+  isViewerAssignedToTraining,
+  resolveViewerTrainingProgress,
   trainingStatusToAccent,
   trainingStatusToHint,
   trainingStatusToLabel,
@@ -22,17 +23,15 @@ export class TrainingPlayerFacade {
   );
   readonly trainingLibrary = computed(() =>
     [...this.trainingFacade.organizationTrainings()]
+      .filter(isViewerAssignedToTraining)
       .sort(compareTrainingsForLibrary)
-      .map((training) => toTrainingPlayerViewModel(training, this.trainingFacade.viewerMode())),
+      .map((training) => toTrainingPlayerViewModel(training)),
   );
 }
 
-function toTrainingPlayerViewModel(
-  training: TrainingSummary,
-  viewerMode: 'admin' | 'member',
-): TrainingPlayerViewModel {
+function toTrainingPlayerViewModel(training: TrainingSummary): TrainingPlayerViewModel {
   const cover = getTrainingCoverAsset(training.id);
-  const progress = resolveTrainingProgress(training, viewerMode);
+  const progress = resolveViewerTrainingProgress(training);
 
   return {
     id: training.id,

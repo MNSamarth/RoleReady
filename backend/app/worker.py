@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.services.worker_dispatch import dispatch_job
 
@@ -50,7 +51,8 @@ async def execute_task(payload: TaskPayload) -> dict[str, str]:
         payload.project_id,
     )
 
-    dispatch_job(
+    await run_in_threadpool(
+        dispatch_job,
         job_id=payload.job_id,
         job_type=payload.job_type,
         project_id=payload.project_id,

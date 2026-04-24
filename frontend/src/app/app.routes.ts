@@ -17,6 +17,8 @@ import { ProjectSettingsPage } from './projects/project-settings-page/project-se
 import { ProjectsPage } from './projects/projects-page/projects-page';
 import { TrainingCreatePage } from './projects/training-create-page/training-create-page';
 import { TrainingDetailPage } from './projects/training-detail-page/training-detail-page';
+import { LearnerProfilePage } from './learner/learner-profile-page';
+import { LeaderboardPage } from './social/leaderboard-page';
 import { TrainingListPage } from './video-player/training-list-page';
 
 export const routes: Routes = [
@@ -32,6 +34,8 @@ export const routes: Routes = [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'account', component: AccountPage },
       { path: 'dashboard', component: Dashboard },
+      { path: 'profile', component: LearnerProfilePage },
+      { path: 'league', component: LeaderboardPage },
       { path: 'training', component: TrainingListPage },
       { path: 'projects', component: ProjectsPage },
       { path: 'projects/:projectId', component: ProjectDetailPage },

@@ -6,18 +6,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.tts import TTS_FORMAT, TTS_MODEL, TTS_VOICE
-
 
 class VideoGenerateRequest(BaseModel):
     project_id: UUID
-    prompt: str = Field(..., min_length=1, max_length=2000)
-    max_docs: int = Field(default=6, ge=1, le=20)
-    require_context: bool = True
-    max_slides: int = Field(default=10, ge=3, le=24)
-    voice: TTS_VOICE = "alloy"
-    model: TTS_MODEL = "tts-1"
-    format: TTS_FORMAT = "mp3"
+    # All other generation parameters are resolved server-side (see Settings).
 
 
 class ProjectVideoResponse(BaseModel):

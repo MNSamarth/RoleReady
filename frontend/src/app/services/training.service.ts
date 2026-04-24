@@ -9,6 +9,7 @@ import type {
   ModuleType,
   Training,
   TrainingAssignment,
+  TrainingLeaderboardEntry,
   TrainingOverview,
   TrainingSummary,
   TrainingStatus,
@@ -88,12 +89,21 @@ interface ProgressRow {
   updated_at: string;
 }
 
+interface LeaderboardEntryRow {
+  user_id: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  progress_pct: number;
+  status: unknown;
+}
+
 interface TrainingOverviewRow {
   training: TrainingRow;
   modules: ModuleRow[];
   viewer_assignment: AssignmentRow | null;
   viewer_progress: ProgressRow[];
   assignments: AssignmentRow[];
+  leaderboard: LeaderboardEntryRow[];
 }
 
 function parseTrainingStatus(value: unknown): TrainingStatus {
@@ -204,6 +214,16 @@ function toProgress(row: ProgressRow): ModuleProgress {
   };
 }
 
+function toLeaderboardEntry(row: LeaderboardEntryRow): TrainingLeaderboardEntry {
+  return {
+    userId: row.user_id,
+    displayName: row.display_name,
+    avatarUrl: row.avatar_url,
+    progressPct: row.progress_pct,
+    status: parseAssignmentStatus(row.status),
+  };
+}
+
 function toOverview(row: TrainingOverviewRow): TrainingOverview {
   return {
     training: toTraining(row.training),
@@ -211,6 +231,7 @@ function toOverview(row: TrainingOverviewRow): TrainingOverview {
     viewerAssignment: row.viewer_assignment ? toAssignment(row.viewer_assignment) : null,
     viewerProgress: row.viewer_progress.map(toProgress),
     assignments: row.assignments.map(toAssignment),
+    leaderboard: (row.leaderboard ?? []).map(toLeaderboardEntry),
   };
 }
 

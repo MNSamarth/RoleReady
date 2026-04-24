@@ -249,6 +249,10 @@ The app will be available at `http://localhost:4200`
 | `GET /api/v1/summarization/{project_id}` | Member | Retrieve existing project summary |
 | `GET /api/v1/tts/{project_id}` | Member | Get audio for project |
 | `POST /api/v1/tts/generate` | Admin | Generate TTS audio |
+| `GET /api/v1/pinpoint/{project_id}` | Member | Get generated pinpoint clues for project |
+| `POST /api/v1/pinpoint/generate` | Admin | Generate 10 technical clue/answer pinpoint items |
+| `GET /api/v1/architecture/{project_id}` | Member | Get generated architecture buckets (frontend/application/data) |
+| `POST /api/v1/architecture/generate` | Admin | Generate architecture buckets from project context |
 
 ### Training System
 

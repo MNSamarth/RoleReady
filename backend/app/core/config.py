@@ -29,6 +29,19 @@ class Settings(BaseSettings):
     confluence_email: str = ""
     confluence_api_token: str = ""
 
+    # Video generation (server-side defaults for /video/generate)
+    video_prompt_template: str = (
+        "Create a single cohesive 10-minute educational video about the project '{title}'. "
+        "Focus on the most important concepts and explain them clearly. "
+        "Project description: {description}"
+    )
+    video_max_docs: int = 6
+    video_require_context: bool = True
+    video_max_slides: int = 8
+    video_voice: str = "alloy"
+    video_model: str = "tts-1"
+    video_format: str = "mp3"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",")]

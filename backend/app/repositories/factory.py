@@ -13,7 +13,32 @@ from app.repositories.job_repository import JobRepository
 from app.repositories.prompt_repository import PromptRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.storage_repository import StorageRepository
+from app.repositories.curriculum_repository import CurriculumRepository
+from app.repositories.engagement_repository import EngagementRepository
+from app.repositories.gamification_repository import GamificationRepository
+from app.repositories.progress_repository import ProgressRepository
+from app.repositories.social_repository import SocialRepository
 from app.repositories.training_repository import TrainingRepository
+
+
+def build_curriculum_repository() -> CurriculumRepository:
+    return CurriculumRepository(get_service_role_client())
+
+
+def build_engagement_repository() -> EngagementRepository:
+    return EngagementRepository(get_service_role_client())
+
+
+def build_gamification_repository() -> GamificationRepository:
+    return GamificationRepository(get_service_role_client())
+
+
+def build_social_repository() -> SocialRepository:
+    return SocialRepository(get_service_role_client())
+
+
+def build_progress_repository() -> ProgressRepository:
+    return ProgressRepository(get_service_role_client())
 
 
 def build_project_repository() -> ProjectRepository:

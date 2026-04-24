@@ -3,7 +3,7 @@ Pipeline Service – Orchestrates the automated flow:
 
     Create Project
         → Data Ingestion (GitHub / Documents)
-            → AI Content Generation (summarization → infographic / mindmap / audio)
+            → AI Content Generation (summarization → infographic / mindmap / audio / video)
 
 All steps run in the background and communicate exclusively via ``project_id``.
 The project's ``status`` column is updated at every stage so the frontend can
@@ -17,13 +17,16 @@ from typing import Optional
 from app.core.exceptions import NotFoundError
 from app.services.content_generation.summarization import summarize_embeddings
 from app.services.pipeline_steps import (
+    run_architecture_generation,
     run_confluence_ingestion,
     run_document_ingestion,
     run_github_ingestion,
     run_jira_ingestion,
     run_infographic_generation,
     run_mindmap_generation,
+    run_pinpoint_generation,
     run_tts_generation,
+    run_video_generation,
 )
 from app.services.project_status_service import (
     get_project,
@@ -131,12 +134,15 @@ def _run_ai_generation(project_id: str) -> bool:
     Each service reads the project summary (or embeddings) by itself –
     we only pass ``project_id``.
 
-    Returns ``True`` if at least one generation succeeded.
+    Returns ``True`` only when all expected assets were generated successfully.
     """
     summary_ok = False
     infographic_ok = False
     mindmap_ok = False
+    pinpoint_ok = False
+    architecture_ok = False
     audio_ok = False
+    video_ok = False
 
     # 1. Summarization – must run first because other services depend on it
     try:
@@ -173,7 +179,25 @@ def _run_ai_generation(project_id: str) -> bool:
     except Exception as exc:
         logger.error("Mindmap generation failed for project %s: %s", project_id, exc)
 
-    # 4. Audio generation (TTS) – requires summary
+    # 4. Pinpoint generation
+    try:
+        logger.info("Generating pinpoint clues for project %s …", project_id)
+        run_pinpoint_generation(project_id, question_count=10)
+        pinpoint_ok = True
+        logger.info("Pinpoint clues generated and saved for project %s", project_id)
+    except Exception as exc:
+        logger.error("Pinpoint generation failed for project %s: %s", project_id, exc)
+
+    # 5. Architecture generation
+    try:
+        logger.info("Generating architecture buckets for project %s …", project_id)
+        run_architecture_generation(project_id)
+        architecture_ok = True
+        logger.info("Architecture generated and saved for project %s", project_id)
+    except Exception as exc:
+        logger.error("Architecture generation failed for project %s: %s", project_id, exc)
+
+    # 6. Audio generation (TTS) – requires summary
     if summary_ok:
         try:
             logger.info("Generating TTS audio for project %s …", project_id)
@@ -183,7 +207,34 @@ def _run_ai_generation(project_id: str) -> bool:
         except Exception as exc:
             logger.error("Audio generation failed for project %s: %s", project_id, exc)
 
-    return summary_ok and infographic_ok and mindmap_ok and audio_ok
+    # 7. Video generation (fullbleed narrated slideshow)
+    try:
+        logger.info("Generating video for project %s …", project_id)
+        project = get_project(project_id)
+        title = (project or {}).get("title") or "Project"
+        description = (project or {}).get("description") or ""
+        prompt = title if not description else f"{title}: {description}"
+        run_video_generation(
+            project_id,
+            prompt=prompt,
+            max_docs=6,
+            require_context=False,
+            max_slides=8,
+        )
+        video_ok = True
+        logger.info("Video generated and saved for project %s", project_id)
+    except Exception as exc:
+        logger.error("Video generation failed for project %s: %s", project_id, exc)
+
+    return (
+        summary_ok
+        and infographic_ok
+        and mindmap_ok
+        and pinpoint_ok
+        and architecture_ok
+        and audio_ok
+        and video_ok
+    )
 
 
 # ---------------------------------------------------------------------------
