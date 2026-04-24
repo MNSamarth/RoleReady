@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Optional
 
 from google import genai
@@ -25,7 +26,11 @@ def _get_client() -> genai.Client:
 
 # Configuration
 # Using the stable model from the new SDK documentation or standard list
-MODEL_NAME = "gemini-2.0-flash"
+MODEL_NAME = "gemini-2.5-flash"
+
+_MAX_RETRIES = 4
+_BASE_DELAY = 2  # seconds
+
 
 def generate_content_or_raise(
     prompt: str,
@@ -35,7 +40,10 @@ def generate_content_or_raise(
     max_output_tokens: Optional[int] = None,
     system_instruction: Optional[str] = None,
 ) -> str:
-    """Generate text with Gemini and raise on empty/error response."""
+    """Generate text with Gemini and raise on empty/error response.
+
+    Includes exponential-backoff retry for transient errors (503 / 429).
+    """
     config_kwargs = {}
     if temperature is not None:
         config_kwargs["temperature"] = temperature
@@ -49,15 +57,35 @@ def generate_content_or_raise(
         if config_kwargs
         else None
     )
-    response = _get_client().models.generate_content(
-        model=model,
-        contents=prompt,
-        config=config,
-    )
-    text = (response.text or "").strip()
-    if not text:
-        raise RuntimeError(f"Gemini returned empty content for model {model}")
-    return text
+
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_RETRIES + 1):
+        try:
+            response = _get_client().models.generate_content(
+                model=model,
+                contents=prompt,
+                config=config,
+            )
+            text = (response.text or "").strip()
+            if not text:
+                raise RuntimeError(f"Gemini returned empty content for model {model}")
+            return text
+        except Exception as exc:
+            last_exc = exc
+            err_str = str(exc)
+            is_transient = any(code in err_str for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+            if is_transient and attempt < _MAX_RETRIES:
+                delay = _BASE_DELAY * (2 ** attempt)
+                logger.warning(
+                    "Gemini transient error (attempt %d/%d): %s – retrying in %ds",
+                    attempt + 1, _MAX_RETRIES + 1, err_str[:120], delay,
+                )
+                time.sleep(delay)
+            else:
+                raise
+    # Should not reach here, but satisfy type checker
+    raise last_exc  # type: ignore[misc]
+
 
 def generate_content(prompt: str) -> str:
     """

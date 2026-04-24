@@ -226,7 +226,7 @@ def _run_ai_generation(project_id: str) -> bool:
     except Exception as exc:
         logger.error("Video generation failed for project %s: %s", project_id, exc)
 
-    return (
+    all_ok = (
         summary_ok
         and infographic_ok
         and mindmap_ok
@@ -235,6 +235,16 @@ def _run_ai_generation(project_id: str) -> bool:
         and audio_ok
         and video_ok
     )
+    any_ok = any([summary_ok, infographic_ok, mindmap_ok, pinpoint_ok, architecture_ok, audio_ok, video_ok])
+
+    logger.info(
+        "AI generation results for project %s: summary=%s infographic=%s mindmap=%s "
+        "pinpoint=%s architecture=%s audio=%s video=%s",
+        project_id, summary_ok, infographic_ok, mindmap_ok,
+        pinpoint_ok, architecture_ok, audio_ok, video_ok,
+    )
+
+    return all_ok, any_ok
 
 
 # ---------------------------------------------------------------------------
@@ -312,11 +322,14 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
     # ── Step 2: AI Content Generation ───────────────────────────────────
     update_project_status(project_id, "generating_assets")
 
-    generation_ok = _run_ai_generation(project_id)
+    all_ok, any_ok = _run_ai_generation(project_id)
 
-    if generation_ok:
+    if all_ok:
         update_project_status(project_id, "completed")
         logger.info("=== Pipeline completed for project %s ===", project_id)
+    elif any_ok:
+        update_project_status(project_id, "completed")
+        logger.warning("=== Pipeline completed with partial errors for project %s ===", project_id)
     else:
         update_project_status(project_id, "failed")
         logger.warning("=== Pipeline failed (AI generation) for project %s ===", project_id)

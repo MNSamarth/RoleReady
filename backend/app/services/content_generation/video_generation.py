@@ -1026,7 +1026,7 @@ def gemini_generate_scenes(
             raise VideoBackendError("Install google-genai to generate scenes via Vertex") from exc
 
         # For Vertex AI, some SDK versions require fully-qualified model names.
-        model = str(model or "").strip() or "gemini-2.0-flash"
+        model = str(model or "").strip() or "gemini-2.5-flash"
         if "/" not in model:
             model = f"publishers/google/models/{model}"
 
@@ -1713,7 +1713,7 @@ class VideoRequest:
     narration_style: str = "podcast"  # podcast|lecture
 
     gemini_embed_model: str = "gemini-embedding-001"
-    gemini_text_model: str = "gemini-2.0-flash"
+    gemini_text_model: str = "gemini-2.5-flash"
     gemini_image_model: str = "gemini-2.5-flash-image"
 
     # Gemini image output size tier. Higher sizes cost more.
@@ -1788,7 +1788,7 @@ def generate_video_from_request_dict(payload: Dict[str, Any]) -> VideoResult:
         scenes_provider=str(payload.get("scenes_provider", "auto") or "auto"),
         narration_style=str(payload.get("narration_style", "podcast") or "podcast"),
         gemini_embed_model=str(payload.get("gemini_embed_model", "gemini-embedding-001") or "gemini-embedding-001"),
-        gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.0-flash") or "gemini-2.0-flash"),
+        gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.5-flash") or "gemini-2.5-flash"),
         gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-flash-image") or "gemini-2.5-flash-image"),
         gemini_image_size=str(payload.get("gemini_image_size", "2K") or "2K"),
         image_provider=str(payload.get("image_provider", "auto") or "auto"),

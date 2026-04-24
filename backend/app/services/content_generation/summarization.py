@@ -12,7 +12,7 @@ from app.services.content_generation.queries import (
 
 logger = logging.getLogger(__name__)
 
-SUMMARY_MODEL = "gemini-2.0-flash"
+SUMMARY_MODEL = "gemini-2.5-flash"
 SUMMARY_TEMPERATURE = 0.2
 SUMMARY_MAX_OUTPUT_TOKENS = 1200
 MAX_SUMMARY_SOURCE_CHARS = 50000

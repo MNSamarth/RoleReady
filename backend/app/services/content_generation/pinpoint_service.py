@@ -14,7 +14,7 @@ from app.services.project_status_service import get_project
 
 logger = logging.getLogger(__name__)
 
-PINPOINT_MODEL = "gemini-2.0-flash"
+PINPOINT_MODEL = "gemini-2.5-flash"
 PINPOINT_TEMPERATURE = 0.3
 PINPOINT_MAX_OUTPUT_TOKENS = 3200
 
