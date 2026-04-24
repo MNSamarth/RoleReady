@@ -47,7 +47,6 @@ def build_remote_embedding_rows(
     rows: list[dict[str, Any]] = []
     for index, (doc, embedding) in enumerate(zip(batch, embeddings)):
         metadata = dict(doc.metadata or {})
-        metadata["excerpt"] = doc.page_content[:512]
 
         record = Embedding(
             id=uuid.uuid4(),

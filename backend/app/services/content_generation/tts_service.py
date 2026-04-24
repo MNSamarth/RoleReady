@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 BUCKET_NAME = "RoleReady"
 
-SCRIPT_MODEL = "gemini-2.5-flash"
+SCRIPT_MODEL = "gemini-2.5-pro"
 SCRIPT_TEMPERATURE = 0.4
 SCRIPT_MAX_OUTPUT_TOKENS = 1200
 SCRIPT_MAX_CHARS = 3800  # TTS 4096 char limit with safety margin

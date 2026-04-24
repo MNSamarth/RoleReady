@@ -12,7 +12,7 @@ from app.core.exceptions import DomainError, ExternalServiceError, InfraError, V
 from app.core.gemini import generate_content_or_raise
 from app.services.content_generation.retrieval import build_context_text, retrieve_project_context
 
-_GENERATION_MODEL = "gemini-2.5-flash"
+_GENERATION_MODEL = "gemini-2.5-pro"
 _GENERATION_TEMPERATURE = 0.3
 _GENERATION_MAX_OUTPUT_TOKENS = 800
 

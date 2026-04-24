@@ -16,7 +16,7 @@ from app.services.project_status_service import get_project
 
 logger = logging.getLogger(__name__)
 
-ARCH_MODEL = "gemini-2.5-flash"
+ARCH_MODEL = "gemini-2.5-pro"
 ARCH_TEMPERATURE = 0.2
 ARCH_MAX_OUTPUT_TOKENS = 1800
 

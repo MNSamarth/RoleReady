@@ -1026,7 +1026,7 @@ def gemini_generate_scenes(
             raise VideoBackendError("Install google-genai to generate scenes via Vertex") from exc
 
         # For Vertex AI, some SDK versions require fully-qualified model names.
-        model = str(model or "").strip() or "gemini-2.5-flash"
+        model = str(model or "").strip() or "gemini-2.5-pro"
         if "/" not in model:
             model = f"publishers/google/models/{model}"
 
@@ -1431,7 +1431,7 @@ def generate_gemini_slide_images(
     scenes: List[Dict[str, str]],
     out_dir: str,
     gemini_api_key: str,
-    model: str = "gemini-2.5-flash-image",
+    model: str = "gemini-2.5-pro",
     image_size: str = "1K",
     gemini_backend: str = "ai_studio",
     vertex_project: Optional[str] = None,
@@ -1451,10 +1451,10 @@ def generate_gemini_slide_images(
     if backend not in {"ai_studio", "vertex"}:
         backend = "ai_studio"
 
-    model = str(model or "").strip() or "gemini-2.5-flash-image"
+    model = str(model or "").strip() or "gemini-2.5-pro"
     if backend == "vertex":
         # For Vertex AI, some SDK versions require fully-qualified model names.
-        # Example: publishers/google/models/gemini-2.5-flash-image
+        # Example: publishers/google/models/gemini-2.5-pro
         if "/" not in model:
             model = f"publishers/google/models/{model}"
 
@@ -1713,8 +1713,8 @@ class VideoRequest:
     narration_style: str = "podcast"  # podcast|lecture
 
     gemini_embed_model: str = "gemini-embedding-001"
-    gemini_text_model: str = "gemini-2.5-flash"
-    gemini_image_model: str = "gemini-2.5-flash-image"
+    gemini_text_model: str = "gemini-2.5-pro"
+    gemini_image_model: str = "gemini-2.5-pro"
 
     # Gemini image output size tier. Higher sizes cost more.
     gemini_image_size: str = "2K"  # 1K|2K|4K
@@ -1788,8 +1788,8 @@ def generate_video_from_request_dict(payload: Dict[str, Any]) -> VideoResult:
         scenes_provider=str(payload.get("scenes_provider", "auto") or "auto"),
         narration_style=str(payload.get("narration_style", "podcast") or "podcast"),
         gemini_embed_model=str(payload.get("gemini_embed_model", "gemini-embedding-001") or "gemini-embedding-001"),
-        gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.5-flash") or "gemini-2.5-flash"),
-        gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-flash-image") or "gemini-2.5-flash-image"),
+        gemini_text_model=str(payload.get("gemini_text_model", "gemini-2.5-pro") or "gemini-2.5-pro"),
+        gemini_image_model=str(payload.get("gemini_image_model", "gemini-2.5-pro") or "gemini-2.5-pro"),
         gemini_image_size=str(payload.get("gemini_image_size", "2K") or "2K"),
         image_provider=str(payload.get("image_provider", "auto") or "auto"),
         gemini_backend=str(payload.get("gemini_backend", "ai_studio") or "ai_studio"),

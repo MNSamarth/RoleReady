@@ -26,10 +26,19 @@ def _get_client() -> genai.Client:
 
 # Configuration
 # Using the stable model from the new SDK documentation or standard list
-MODEL_NAME = "gemini-2.5-flash"
+MODEL_NAME = "gemini-2.5-pro"
 
 _MAX_RETRIES = 4
 _BASE_DELAY = 2  # seconds
+
+# Thinking models consume output tokens for internal reasoning.
+# We scale max_output_tokens up so the visible text still gets enough budget.
+_THINKING_MODEL_PREFIXES = ("gemini-2.5-pro", "gemini-2.0-pro")
+_THINKING_TOKEN_MULTIPLIER = 10  # e.g. 800 requested -> 8000 total budget
+
+
+def _is_thinking_model(model: str) -> bool:
+    return any(model.startswith(p) for p in _THINKING_MODEL_PREFIXES)
 
 
 def generate_content_or_raise(
@@ -43,14 +52,25 @@ def generate_content_or_raise(
     """Generate text with Gemini and raise on empty/error response.
 
     Includes exponential-backoff retry for transient errors (503 / 429).
+    For thinking models (gemini-2.5-pro), automatically scales up
+    max_output_tokens so internal reasoning doesn't exhaust the budget.
     """
     config_kwargs = {}
     if temperature is not None:
         config_kwargs["temperature"] = temperature
-    if max_output_tokens is not None:
-        config_kwargs["max_output_tokens"] = max_output_tokens
     if system_instruction is not None:
         config_kwargs["system_instruction"] = system_instruction
+
+    # For thinking models, scale up max_output_tokens so thinking doesn't
+    # consume the entire budget and leave text empty.
+    if max_output_tokens is not None:
+        if _is_thinking_model(model):
+            config_kwargs["max_output_tokens"] = max_output_tokens * _THINKING_TOKEN_MULTIPLIER
+            config_kwargs["thinking_config"] = genai.types.ThinkingConfig(
+                thinking_budget=max_output_tokens * (_THINKING_TOKEN_MULTIPLIER - 1),
+            )
+        else:
+            config_kwargs["max_output_tokens"] = max_output_tokens
 
     config = (
         genai.types.GenerateContentConfig(**config_kwargs)
@@ -68,7 +88,14 @@ def generate_content_or_raise(
             )
             text = (response.text or "").strip()
             if not text:
-                raise RuntimeError(f"Gemini returned empty content for model {model}")
+                # Check if thinking model exhausted tokens
+                finish = None
+                if response.candidates:
+                    finish = response.candidates[0].finish_reason
+                raise RuntimeError(
+                    f"Gemini returned empty content for model {model} "
+                    f"(finish_reason={finish})"
+                )
             return text
         except Exception as exc:
             last_exc = exc
@@ -77,7 +104,7 @@ def generate_content_or_raise(
             if is_transient and attempt < _MAX_RETRIES:
                 delay = _BASE_DELAY * (2 ** attempt)
                 logger.warning(
-                    "Gemini transient error (attempt %d/%d): %s – retrying in %ds",
+                    "Gemini transient error (attempt %d/%d): %s -- retrying in %ds",
                     attempt + 1, _MAX_RETRIES + 1, err_str[:120], delay,
                 )
                 time.sleep(delay)

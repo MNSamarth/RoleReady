@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -19,9 +20,59 @@ logger = logging.getLogger(__name__)
 # ---------- CONFIG ----------
 BATCH_SIZE = 32        # tune: 16 / 32 / 64
 MAX_WORKERS = 4        # tune by CPU / Ollama setup
-# EMBEDDING_MODEL managed in app.core.embeddings
-# SUPABASE_URL/KEY managed in app.core.supabase
+CHUNK_SIZE = 2000      # larger chunks = fewer, more coherent embeddings
+CHUNK_OVERLAP = 150
+MAX_CHUNKS = 80        # cap to prevent huge repos from overwhelming token budgets
 # ----------------------------
+
+# File patterns to EXCLUDE from ingestion (low-value for understanding project logic)
+_EXCLUDE_PATTERNS = {
+    # Stylesheets
+    "*.css", "*.scss", "*.sass", "*.less",
+    # Minified / bundled assets
+    "*.min.js", "*.min.css", "*.bundle.js", "*.chunk.js",
+    # Lock files & dependency manifests
+    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Pipfile.lock",
+    "poetry.lock", "composer.lock", "Gemfile.lock",
+    # Images & binary
+    "*.png", "*.jpg", "*.jpeg", "*.gif", "*.ico", "*.svg", "*.webp",
+    "*.woff", "*.woff2", "*.ttf", "*.eot",
+    # Compiled / build artifacts
+    "*.pyc", "*.pyo", "*.class", "*.o", "*.so", "*.dll",
+    # Data / config noise
+    "*.map", "*.log",
+    # IDE / editor
+    ".vscode/*", ".idea/*",
+}
+
+
+def _clean_content(raw: str) -> str:
+    """Strip low-value syntactic noise from repo content before chunking.
+
+    This reduces token usage downstream by removing HTML tags, CSS blocks,
+    excessive whitespace, and file-boundary boilerplate that gitingest inserts.
+    """
+    text = raw
+
+    # Remove HTML tags but keep inner text
+    text = re.sub(r"<[^>]+>", " ", text)
+
+    # Remove CSS rule blocks  { ... }  that may leak through
+    text = re.sub(r"\{[^{}]{0,500}\}", " ", text)
+
+    # Collapse long runs of whitespace / blank lines
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"[ \t]{4,}", "  ", text)
+
+    # Remove common gitingest file-boundary markers that add noise
+    text = re.sub(
+        r"-{4,}\nFile: [^\n]+\n-{4,}",
+        "\n",
+        text,
+    )
+
+    return text.strip()
+
 
 def process_batch(batch, project_id=None):
     return build_remote_embedding_rows(batch, project_id=project_id, source="github")
@@ -29,10 +80,12 @@ def process_batch(batch, project_id=None):
 
 def _fetch_repo_content(repo_url: str, github_token: str | None = None) -> str:
     try:
+        kwargs = {
+            "exclude_patterns": _EXCLUDE_PATTERNS,
+        }
         if github_token:
-            _, _, content = ingest(repo_url, token=github_token)
-        else:
-            _, _, content = ingest(repo_url)
+            kwargs["token"] = github_token
+        _, _, content = ingest(repo_url, **kwargs)
     except Exception as exc:
         raise ExternalServiceError(f"Failed to ingest repo {repo_url}: {exc}") from exc
     return content
@@ -45,17 +98,33 @@ def process_github_repo(project_id, repo_url, github_token=None):
     delete_embeddings_for_scope(embedding_repo, project_id=project_id, source="github")
 
     start = time.time()
-    content = _fetch_repo_content(repo_url, github_token)
+    raw_content = _fetch_repo_content(repo_url, github_token)
+
+    # Clean content to reduce noise before chunking
+    content = _clean_content(raw_content)
+    logger.info(
+        "Content cleaned: %d chars -> %d chars (%.0f%% reduction)",
+        len(raw_content), len(content),
+        (1 - len(content) / max(1, len(raw_content))) * 100,
+    )
 
     text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200,
-        add_start_index=True
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+        add_start_index=True,
     )
 
     # Chunk content
     docs = text_splitter.create_documents([content])
     logger.info("Created %d document chunks", len(docs))
+
+    # Cap chunks to prevent embedding budget blow-up on large repos
+    if len(docs) > MAX_CHUNKS:
+        logger.warning(
+            "Chunk count %d exceeds MAX_CHUNKS=%d. Truncating to first %d chunks.",
+            len(docs), MAX_CHUNKS, MAX_CHUNKS,
+        )
+        docs = docs[:MAX_CHUNKS]
 
     # Prepare batches
     batches = list(chunked(docs, BATCH_SIZE))
@@ -106,3 +175,4 @@ def process_github_repo(project_id, repo_url, github_token=None):
     )
 
     return {"inserted_count": inserted, "elapsed_seconds": elapsed}
+
