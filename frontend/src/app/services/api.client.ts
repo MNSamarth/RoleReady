@@ -11,7 +11,23 @@ export class ApiClient {
   private readonly clientState = getSupabaseClientState();
 
   async post<T>(path: string, body: unknown): Promise<ServiceResult<T>> {
-    const headers = await this.buildHeaders();
+    const headers = await this.buildHeaders('application/json');
+    if (!headers) {
+      return { data: null, errorMessage: 'Not authenticated' };
+    }
+
+    try {
+      const data = await firstValueFrom(
+        this.http.post<T>(`${environment.apiBaseUrl}${path}`, body, { headers }),
+      );
+      return { data, errorMessage: null };
+    } catch (error) {
+      return { data: null, errorMessage: extractErrorMessage(error) };
+    }
+  }
+
+  async postFormData<T>(path: string, body: FormData): Promise<ServiceResult<T>> {
+    const headers = await this.buildHeaders(null);
     if (!headers) {
       return { data: null, errorMessage: 'Not authenticated' };
     }
@@ -43,7 +59,7 @@ export class ApiClient {
   }
 
   async put<T>(path: string, body: unknown): Promise<ServiceResult<T>> {
-    const headers = await this.buildHeaders();
+    const headers = await this.buildHeaders('application/json');
     if (!headers) {
       return { data: null, errorMessage: 'Not authenticated' };
     }
@@ -59,7 +75,7 @@ export class ApiClient {
   }
 
   async delete<T>(path: string): Promise<ServiceResult<T>> {
-    const headers = await this.buildHeaders();
+    const headers = await this.buildHeaders('application/json');
     if (!headers) {
       return { data: null, errorMessage: 'Not authenticated' };
     }
@@ -74,7 +90,7 @@ export class ApiClient {
     }
   }
 
-  private async buildHeaders(): Promise<HttpHeaders | null> {
+  private async buildHeaders(contentType: string | null = 'application/json'): Promise<HttpHeaders | null> {
     if (!this.clientState.client) return null;
 
     const {
@@ -83,10 +99,15 @@ export class ApiClient {
 
     if (!session) return null;
 
-    return new HttpHeaders({
+    let headers = new HttpHeaders({
       Authorization: `Bearer ${session.access_token}`,
-      'Content-Type': 'application/json',
     });
+
+    if (contentType) {
+       headers = headers.set('Content-Type', contentType);
+    }
+
+    return headers;
   }
 }
 

@@ -12,7 +12,7 @@ import html2text
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.embeddings import chunked
-from app.core.exceptions import ExternalServiceError, InfraError
+from app.core.exceptions import ExternalServiceError, InfraError, NotFoundError
 from app.repositories.factory import build_embedding_repository
 from app.services.data_ingestion.common import (
     build_remote_embedding_rows,
@@ -259,6 +259,9 @@ def process_jira_project(project_id: str, jira_project_key: str):
                 inserted += inserted_count
                 logger.info("[batch %d] inserted %d rows (total=%d)", i, inserted_count, inserted)
         except InfraError as exc:
+            if "23503" in str(exc) and "project" in str(exc):
+                logger.warning("Project %s deleted during ingestion. Aborting Jira.", project_id)
+                raise NotFoundError(f"Project {project_id} deleted")
             db_errors += 1
             logger.error("[batch %d] DB insert failed: %s", i, exc)
 

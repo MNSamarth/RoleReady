@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List
 
 from app.core.embeddings import chunked, embed_batch_with_retries
-from app.core.exceptions import ExternalServiceError, InfraError, ValidationError
+from app.core.exceptions import ExternalServiceError, InfraError, NotFoundError, ValidationError
 from app.models.embedding import Embedding
 from app.repositories.factory import build_document_repository, build_embedding_repository
 from app.repositories.ingestion_repository import DocumentRepository, EmbeddingRepository
@@ -155,6 +155,10 @@ def process_documents_for_project(project_id=None, document_ids=None):
                 inserted_total += len(rows)
                 logger.info("[batch %d] inserted %d embeddings (total=%d)", batch_idx, len(rows), inserted_total)
             except InfraError as exc:
+                if "23503" in str(exc) and "project" in str(exc):
+                    logger.warning("Project %s deleted during ingestion. Aborting Document ingestion.", project_id)
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    raise NotFoundError(f"Project {project_id} deleted")
                 db_errors += 1
                 logger.error("[batch %d] DB insert failed: %s", batch_idx, exc)
                 # do not mark docs processed; they will be retried later

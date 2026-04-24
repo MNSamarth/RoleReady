@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from gitingest import ingest
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from app.core.embeddings import chunked
-from app.core.exceptions import ExternalServiceError, InfraError
+from app.core.exceptions import ExternalServiceError, InfraError, NotFoundError
 from app.repositories.factory import build_embedding_repository
 from app.services.data_ingestion.common import (
     build_remote_embedding_rows,
@@ -85,6 +85,10 @@ def process_github_repo(project_id, repo_url, github_token=None):
                 inserted += inserted_count
                 logger.info("[batch %d] inserted %d rows (total=%d)", batch_idx, inserted_count, inserted)
             except InfraError as exc:
+                if "23503" in str(exc) and "project" in str(exc):
+                    logger.warning("Project %s deleted during ingestion. Aborting GitHub.", project_id)
+                    executor.shutdown(wait=False, cancel_futures=True)
+                    raise NotFoundError(f"Project {project_id} deleted")
                 db_errors += 1
                 logger.error("[batch %d] DB insert failed: %s", batch_idx, exc)
 

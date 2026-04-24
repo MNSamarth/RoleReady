@@ -15,6 +15,9 @@ import {
   lucidePencil,
   lucidePlus,
   lucideTrash2,
+  lucideFileText,
+  lucideUploadCloud,
+  lucideX,
 } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@app/ui/alert';
 import { HlmButtonImports } from '@app/ui/button';
@@ -47,7 +50,7 @@ import { OrganizationFacade } from '../../services/organization.facade';
     HlmTableImports,
   ],
   providers: [
-    provideIcons({ lucideCircleAlert, lucideLoader, lucidePencil, lucidePlus, lucideTrash2 }),
+    provideIcons({ lucideCircleAlert, lucideLoader, lucidePencil, lucidePlus, lucideTrash2, lucideFileText, lucideUploadCloud, lucideX }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -155,7 +158,50 @@ import { OrganizationFacade } from '../../services/organization.facade';
                   />
                 </hlm-form-field>
               </div>
-              <div>
+
+              <!-- Documents Upload -->
+              <div class="space-y-2 mt-4">
+                <label hlmLabel>Documents</label>
+                <div class="space-y-2">
+                  @if (selectedFiles.length > 0) {
+                    <ul class="space-y-2">
+                      @for (file of selectedFiles; track file.name; let i = $index) {
+                        <li class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm bg-background">
+                          <ng-icon name="lucideFileText" class="text-muted-foreground" />
+                          <span class="flex-1 truncate">{{ file.name }}</span>
+                          <button
+                            type="button"
+                            hlmBtn
+                            variant="ghost"
+                            size="icon-sm"
+                            (click)="onRemoveFile(i)"
+                            class="text-muted-foreground hover:text-destructive"
+                            aria-label="Remove file"
+                          >
+                            <ng-icon name="lucideX" />
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                  <label hlmLabel for="create-upload-docs" class="cursor-pointer block">
+                    <div class="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-muted-foreground/25 bg-muted/20 px-4 py-8 text-sm transition-colors hover:bg-muted/40">
+                      <ng-icon name="lucideUploadCloud" class="text-xl text-muted-foreground" />
+                      <span class="font-medium text-muted-foreground">Attach documents</span>
+                    </div>
+                  </label>
+                  <input
+                    id="create-upload-docs"
+                    type="file"
+                    multiple
+                    class="sr-only"
+                    [disabled]="projectFacade.isSaving()"
+                    (change)="onFileSelect($event)"
+                  />
+                </div>
+              </div>
+
+              <div class="mt-4">
                 <button
                   hlmBtn
                   type="submit"
@@ -286,6 +332,7 @@ export class ProjectsPage implements OnInit {
   protected confluenceLink = '';
   protected repositoryToken = '';
   protected readonly createError = signal<string | null>(null);
+  protected selectedFiles: File[] = [];
 
   async ngOnInit(): Promise<void> {
     const error = await this.projectFacade.loadProjects();
@@ -320,7 +367,28 @@ export class ProjectsPage implements OnInit {
       return;
     }
 
+    if (this.selectedFiles.length > 0) {
+      const uploadError = await this.projectFacade.uploadDocuments(result.project.id, this.selectedFiles);
+      if (uploadError) {
+         console.error('Failed to upload documents', uploadError);
+         this.createError.set('Project created, but failed to upload some documents.');
+         // Optionally wait a bit or let them navigate manually if it fails
+      }
+    }
+
     await this.router.navigate([`/${orgSlug}/projects/${result.project.id}`]);
+  }
+
+  protected onFileSelect(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const newFiles = Array.from(input.files);
+    this.selectedFiles = [...this.selectedFiles, ...newFiles];
+    input.value = '';
+  }
+
+  protected onRemoveFile(index: number): void {
+    this.selectedFiles.splice(index, 1);
   }
 
   protected async onDelete(event: Event, projectId: string): Promise<void> {

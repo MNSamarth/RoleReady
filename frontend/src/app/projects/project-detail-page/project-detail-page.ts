@@ -702,43 +702,6 @@ import { ExportService } from '../../services/export.service';
           </div>
         </section>
 
-        <!-- Slide -->
-        <section hlmCard>
-          <div hlmCardHeader>
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 hlmCardTitle>Slide</h2>
-                <p hlmCardDescription>AI-generated slide overview of this project.</p>
-              </div>
-            </div>
-          </div>
-          <div hlmCardContent>
-            <div class="space-y-3 py-2">
-              <p class="text-sm text-muted-foreground">
-                TODO: No slide has been generated for this project yet.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <!-- Wiki -->
-        <section hlmCard>
-          <div hlmCardHeader>
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 hlmCardTitle>Slide</h2>
-                <p hlmCardDescription>AI-generated slide overview of this project.</p>
-              </div>
-            </div>
-          </div>
-          <div hlmCardContent>
-            <div class="space-y-3 py-2">
-              <p class="text-sm text-muted-foreground">
-                TODO: No slide has been generated for this project yet.
-              </p>
-            </div>
-          </div>
-        </section>
       }
     </div>
   `,

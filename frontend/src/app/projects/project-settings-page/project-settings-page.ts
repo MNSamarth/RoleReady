@@ -17,6 +17,9 @@ import {
   lucideRefreshCw,
   lucideSparkles,
   lucideTrash2,
+  lucideFileText,
+  lucideUploadCloud,
+  lucideX,
 } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@app/ui/alert';
 import { HlmBadgeImports } from '@app/ui/badge';
@@ -58,6 +61,9 @@ import type { Project } from '../../domain/project.types';
       lucideRefreshCw,
       lucideSparkles,
       lucideTrash2,
+      lucideFileText,
+      lucideUploadCloud,
+      lucideX,
     }),
     JobRealtimeService,
     IngestionFacade,
@@ -230,6 +236,84 @@ import type { Project } from '../../domain/project.types';
         </div>
 
         <hr />
+
+        <!-- Documents -->
+        <section hlmCard>
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Documents</h2>
+            <p hlmCardDescription>Upload reference documents for this project.</p>
+          </div>
+          <div hlmCardContent class="space-y-4">
+            @if (projectFacade.documents().length > 0) {
+              <ul class="space-y-2">
+                @for (doc of projectFacade.documents(); track doc.id) {
+                  <li class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm bg-background">
+                    <ng-icon name="lucideFileText" class="text-muted-foreground" />
+                    <span class="flex-1 truncate">{{ doc.filename }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-sm text-muted-foreground">No documents uploaded yet.</p>
+            }
+
+            <div class="space-y-4 pt-2 border-t">
+              <h3 class="text-sm font-medium">Attach New Documents</h3>
+              @if (selectedFiles.length > 0) {
+                <ul class="space-y-2">
+                  @for (file of selectedFiles; track file.name; let i = $index) {
+                    <li class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm bg-background">
+                      <ng-icon name="lucideFileText" class="text-muted-foreground" />
+                      <span class="flex-1 truncate">{{ file.name }}</span>
+                      <button
+                        type="button"
+                        hlmBtn
+                        variant="ghost"
+                        size="icon-sm"
+                        (click)="onRemoveFile(i)"
+                        class="text-muted-foreground hover:text-destructive"
+                        aria-label="Remove file"
+                      >
+                        <ng-icon name="lucideX" />
+                      </button>
+                    </li>
+                  }
+                </ul>
+                <div class="flex justify-end">
+                  <button hlmBtn type="button" [disabled]="projectFacade.isUploadingDocuments()" (click)="uploadStagedDocuments()">
+                    @if (projectFacade.isUploadingDocuments()) {
+                      <hlm-spinner class="text-sm" />
+                      Uploading...
+                    } @else {
+                      Upload {{ selectedFiles.length }} File{{ selectedFiles.length === 1 ? '' : 's' }}
+                    }
+                  </button>
+                </div>
+              }
+
+              <div class="space-y-2">
+                <label hlmLabel for="settings-upload-docs" class="cursor-pointer block">
+                  <div class="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-muted-foreground/25 bg-muted/20 px-4 py-8 text-sm transition-colors hover:bg-muted/40">
+                    <ng-icon name="lucideUploadCloud" class="text-xl text-muted-foreground" />
+                    <span class="font-medium text-muted-foreground">Click to select files to upload</span>
+                  </div>
+                </label>
+                <input
+                  id="settings-upload-docs"
+                  type="file"
+                  multiple
+                  class="sr-only"
+                  [disabled]="projectFacade.isUploadingDocuments()"
+                  (change)="onFileSelect($event)"
+                />
+              </div>
+            </div>
+            
+            @if (uploadError()) {
+              <p class="text-sm text-destructive">{{ uploadError() }}</p>
+            }
+          </div>
+        </section>
 
         <!-- Data Sync -->
         @if (savedGithubLink()) {
@@ -413,6 +497,8 @@ export class ProjectSettingsPage implements OnInit {
   protected githubLink = signal('');
   protected jiraLink = signal('');
   protected confluenceLink = signal('');
+  protected uploadError = signal<string | null>(null);
+  protected selectedFiles: File[] = [];
 
   async ngOnInit(): Promise<void> {
     const error = await this.projectFacade.loadProjects();
@@ -427,7 +513,10 @@ export class ProjectSettingsPage implements OnInit {
 
     const proj = this.project();
     if (proj) {
-      await this.ingestionFacade.checkForActiveJob(proj.id);
+      await Promise.all([
+        this.ingestionFacade.checkForActiveJob(proj.id),
+        this.projectFacade.loadDocuments(proj.id),
+      ]);
     }
   }
 
@@ -488,5 +577,31 @@ export class ProjectSettingsPage implements OnInit {
     this.githubLink.set(project.githubLink ?? '');
     this.jiraLink.set(project.jiraLink ?? '');
     this.confluenceLink.set(project.confluenceLink ?? '');
+  }
+
+  protected onFileSelect(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    const newFiles = Array.from(input.files);
+    this.selectedFiles = [...this.selectedFiles, ...newFiles];
+    input.value = '';
+  }
+
+  protected onRemoveFile(index: number): void {
+    this.selectedFiles.splice(index, 1);
+  }
+
+  protected async uploadStagedDocuments(): Promise<void> {
+    const proj = this.project();
+    if (!proj || this.selectedFiles.length === 0) return;
+
+    this.uploadError.set(null);
+    const error = await this.projectFacade.uploadDocuments(proj.id, this.selectedFiles);
+    if (error) {
+      this.uploadError.set(error.message);
+    } else {
+      this.selectedFiles = []; // Clear staged files on successful upload
+    }
   }
 }

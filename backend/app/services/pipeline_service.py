@@ -66,6 +66,8 @@ def _run_ingestion(project_id: str, project: dict, github_link_override: Optiona
             run_github_ingestion(project_id, github_link, github_token)
             success = True
             logger.info("GitHub ingestion completed for project %s", project_id)
+        except NotFoundError:
+            raise
         except Exception as exc:
             logger.error("GitHub ingestion failed for project %s: %s", project_id, exc)
 
@@ -80,6 +82,8 @@ def _run_ingestion(project_id: str, project: dict, github_link_override: Optiona
                 logger.info("Jira ingestion completed for project %s", project_id)
             else:
                 logger.warning("Could not extract Jira project key from %s", project["jira_link"])
+        except NotFoundError:
+            raise
         except Exception as exc:
             logger.error("Jira ingestion failed for project %s: %s", project_id, exc)
 
@@ -94,6 +98,8 @@ def _run_ingestion(project_id: str, project: dict, github_link_override: Optiona
                 logger.info("Confluence ingestion completed for project %s", project_id)
             else:
                 logger.warning("Could not extract Confluence space key from %s", project["confluence_link"])
+        except NotFoundError:
+            raise
         except Exception as exc:
             logger.error("Confluence ingestion failed for project %s: %s", project_id, exc)
 
@@ -106,6 +112,8 @@ def _run_ingestion(project_id: str, project: dict, github_link_override: Optiona
             logger.info("Document ingestion completed for project %s (%d embeddings)", project_id, inserted)
         else:
             logger.info("No documents to ingest for project %s", project_id)
+    except NotFoundError:
+        raise
     except Exception as exc:
         logger.error("Document ingestion failed for project %s: %s", project_id, exc)
 

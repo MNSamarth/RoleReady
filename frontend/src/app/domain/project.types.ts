@@ -59,3 +59,13 @@ export interface UpdateProjectPayload {
   readonly confluenceLink: string | null;
   readonly repositoryToken?: string | null;
 }
+
+export interface ProjectDocument {
+  readonly id: string;
+  readonly projectId: string;
+  readonly filename: string;
+  readonly contentType?: string;
+  readonly size?: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel, HttpUrl
-from typing import List
+from typing import List, Optional
 from uuid import UUID
 
 from app.core.auth import (
@@ -27,6 +27,7 @@ router = APIRouter()
 class GithubIngestionRequest(BaseModel):
     project_id: UUID
     repo_url: HttpUrl
+    github_token: Optional[str] = None
 
 
 class DocumentIngestionRequest(BaseModel):
@@ -34,13 +35,13 @@ class DocumentIngestionRequest(BaseModel):
     document_ids: List[UUID]
 
 
-def _run_github_ingestion(project_id: str, repo_url: str, job_id: str) -> None:
+def _run_github_ingestion(project_id: str, repo_url: str, job_id: str, github_token: Optional[str] = None) -> None:
     """Background wrapper for local mode job tracking."""
     run_tracked_job(
         job_id=job_id,
         job_type="github_ingestion",
         project_id=project_id,
-        runner=lambda: run_github_ingestion(project_id, repo_url),
+        runner=lambda: run_github_ingestion(project_id, repo_url, github_token),
     )
 
 def _run_jira_ingestion(project_id: str, jira_project_key: str, job_id: str) -> None:
@@ -95,11 +96,15 @@ async def ingest_github_repo(
 
     settings = get_settings()
     if settings.use_cloud_tasks:
+        params = {"repo_url": str(request.repo_url)}
+        if request.github_token:
+            params["github_token"] = request.github_token
+            
         enqueue_tracked_cloud_job(
             job_id=job["id"],
             job_type="github_ingestion",
             project_id=project_id_str,
-            params={"repo_url": str(request.repo_url)},
+            params=params,
         )
     else:
         background_tasks.add_task(
@@ -107,6 +112,7 @@ async def ingest_github_repo(
             project_id_str,
             str(request.repo_url),
             job["id"],
+            request.github_token,
         )
 
     return {

@@ -20,6 +20,8 @@ import {
   lucideImage,
   lucidePenLine,
   lucideRotateCcw,
+  lucideFileText,
+  lucideUploadCloud,
 } from '@ng-icons/lucide';
 import { BrnCheckboxImports } from '@spartan-ng/brain/checkbox';
 import { BrnRadioGroupImports } from '@spartan-ng/brain/radio-group';
@@ -91,6 +93,8 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
       lucideImage,
       lucidePenLine,
       lucideRotateCcw,
+      lucideFileText,
+      lucideUploadCloud,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -174,6 +178,57 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
                     <a [routerLink]="settingsLink()" class="underline">Go to Settings</a>
                     to add integration URLs.
                   </p>
+                }
+              </div>
+            </section>
+          </fieldset>
+
+          <!-- Documents -->
+          <fieldset>
+            <section hlmCard>
+              <div hlmCardHeader>
+                <legend>
+                  <h2 hlmCardTitle>Documents</h2>
+                </legend>
+                <p hlmCardDescription>Upload reference documents for this project generation.</p>
+              </div>
+              <div hlmCardContent class="space-y-4">
+                @if (projectFacade.documents().length > 0) {
+                  <ul class="space-y-2">
+                    @for (doc of projectFacade.documents(); track doc.id) {
+                      <li class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                        <ng-icon name="lucideFileText" class="text-muted-foreground" />
+                        <span class="flex-1 truncate">{{ doc.filename }}</span>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-sm text-muted-foreground">No documents uploaded yet.</p>
+                }
+                
+                <div class="space-y-2">
+                  <label hlmLabel for="generate-upload-docs" class="cursor-pointer">
+                    <div class="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-muted-foreground/25 bg-muted/20 px-4 py-8 text-sm transition-colors hover:bg-muted/40">
+                      @if (projectFacade.isUploadingDocuments()) {
+                        <hlm-spinner class="text-sm" />
+                        <span>Uploading...</span>
+                      } @else {
+                        <ng-icon name="lucideUploadCloud" class="text-xl text-muted-foreground" />
+                        <span class="font-medium text-muted-foreground">Click to upload files</span>
+                      }
+                    </div>
+                  </label>
+                  <input
+                    id="generate-upload-docs"
+                    type="file"
+                    multiple
+                    class="sr-only"
+                    [disabled]="projectFacade.isUploadingDocuments()"
+                    (change)="onUploadDocuments($event)"
+                  />
+                </div>
+                @if (uploadError()) {
+                  <p class="text-sm text-destructive">{{ uploadError() }}</p>
                 }
               </div>
             </section>
@@ -310,7 +365,7 @@ const TEMP_BILLING_CONFIRMATION_MESSAGE =
   `,
 })
 export class ProjectGeneratePage implements OnInit {
-  private readonly projectFacade = inject(ProjectFacade);
+  protected readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   private readonly infographicFacade = inject(InfographicFacade);
   private readonly mindmapFacade = inject(MindmapFacade);
@@ -322,6 +377,7 @@ export class ProjectGeneratePage implements OnInit {
   protected readonly isLoading = signal(true);
   protected readonly isSubmitting = signal(false);
   protected readonly submitError = signal<string | null>(null);
+  protected readonly uploadError = signal<string | null>(null);
   protected readonly outputOptions = OUTPUT_OPTIONS;
 
   protected readonly selectedSources = signal<ReadonlySet<SourceKey>>(new Set());
@@ -411,6 +467,7 @@ export class ProjectGeneratePage implements OnInit {
     const [projectError, promptError] = await Promise.all([
       this.projectFacade.loadProjects(),
       this.promptFacade.loadPrompts(projectId),
+      this.projectFacade.loadDocuments(projectId),
     ]);
     this.isLoading.set(false);
 
@@ -510,5 +567,21 @@ export class ProjectGeneratePage implements OnInit {
     this.editingInstruction.set(defaultInstruction);
     this.promptDirty.set(false);
     this.promptSaveError.set(null);
+  }
+
+  protected async onUploadDocuments(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    const files = Array.from(input.files);
+    const proj = this.project();
+    if (!proj) return;
+
+    this.uploadError.set(null);
+    const error = await this.projectFacade.uploadDocuments(proj.id, files);
+    if (error) {
+      this.uploadError.set(error.message);
+    }
+    input.value = '';
   }
 }

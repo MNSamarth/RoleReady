@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { ProjectService } from './project.service';
 import { OrganizationFacade } from './organization.facade';
-import type { Project, CreateProjectPayload, UpdateProjectPayload } from '../domain/project.types';
+import type { Project, CreateProjectPayload, UpdateProjectPayload, ProjectDocument } from '../domain/project.types';
 import { infraError, type ProjectError } from '../domain/project.errors';
 
 export interface CreateProjectResult {
@@ -18,6 +18,9 @@ export class ProjectFacade {
   readonly isLoading = signal(false);
   readonly isSaving = signal(false);
   readonly isDeleting = signal(false);
+
+  readonly documents = signal<ProjectDocument[]>([]);
+  readonly isUploadingDocuments = signal(false);
 
   async loadProjects(): Promise<ProjectError | null> {
     const orgId = this.orgFacade.activeOrgId();
@@ -102,6 +105,31 @@ export class ProjectFacade {
         }
         return [data, ...list];
       });
+    }
+    return null;
+  }
+
+  async loadDocuments(projectId: string): Promise<ProjectError | null> {
+    const { data, errorMessage } = await this.projectService.getDocuments(projectId);
+    if (errorMessage) {
+      return infraError(errorMessage);
+    }
+    this.documents.set(data ?? []);
+    return null;
+  }
+
+  async uploadDocuments(projectId: string, files: File[]): Promise<ProjectError | null> {
+    this.isUploadingDocuments.set(true);
+    const { data, errorMessage } = await this.projectService.uploadDocuments(projectId, files);
+    this.isUploadingDocuments.set(false);
+
+    if (errorMessage) {
+      return infraError(errorMessage);
+    }
+    
+    if (data && data.length > 0) {
+      // Append the newly uploaded documents to the list
+      this.documents.update(docs => [...docs, ...data]);
     }
     return null;
   }

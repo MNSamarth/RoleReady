@@ -7,6 +7,7 @@ import type {
   ProjectStatus,
   CreateProjectPayload,
   UpdateProjectPayload,
+  ProjectDocument,
 } from '../domain/project.types';
 import type { ServiceResult } from '../domain/service-result';
 
@@ -137,5 +138,54 @@ export class ProjectService {
       return { data: null, errorMessage: result.errorMessage };
     }
     return { data: undefined, errorMessage: null };
+  }
+
+  // ── GET /projects/{id}/documents ────────────────────────────────────
+  async getDocuments(projectId: string): Promise<ServiceResult<ProjectDocument[]>> {
+    const result = await this.api.get<any[]>(`/api/v1/projects/${projectId}/documents`);
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
+    }
+    
+    const docs = (result.data ?? []).map(row => ({
+      id: row.id,
+      projectId: row.project_id,
+      filename: row.filename,
+      contentType: row.content_type,
+      size: row.size,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+    return { data: docs, errorMessage: null };
+  }
+
+  // ── POST /projects/{id}/documents/bulk ──────────────────────────────
+  async uploadDocuments(projectId: string, files: File[]): Promise<ServiceResult<ProjectDocument[]>> {
+    if (files.length === 0) return { data: [], errorMessage: null };
+
+    const formData = new FormData();
+    files.forEach((file) => {
+      formData.append('files', file);
+    });
+
+    const result = await this.api.postFormData<any[]>(
+      `/api/v1/projects/${projectId}/documents/bulk`,
+      formData
+    );
+
+    if (result.errorMessage) {
+      return { data: null, errorMessage: result.errorMessage };
+    }
+
+    const docs = (result.data ?? []).map(row => ({
+      id: row.document_id || row.id,
+      projectId: row.project_id,
+      filename: row.filename,
+      contentType: row.content_type,
+      size: row.size,
+      createdAt: row.created_at || new Date().toISOString(),
+      updatedAt: row.updated_at || new Date().toISOString(),
+    }));
+    return { data: docs, errorMessage: null };
   }
 }
