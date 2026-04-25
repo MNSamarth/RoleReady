@@ -13,6 +13,10 @@ function buildTrainingSummary(overrides: Partial<TrainingSummary> = {}): Trainin
     description: 'Foundational architecture training.',
     status: 'published',
     createdBy: 'user-1',
+    coverImageUrl: 'https://assets.example.com/training-covers/training-1.png',
+    coverImageStatus: 'ready',
+    coverImageError: null,
+    coverImageGeneratedAt: '2026-04-07T00:01:00.000Z',
     createdAt: '2026-04-07T00:00:00.000Z',
     updatedAt: '2026-04-07T00:00:00.000Z',
     moduleCount: 4,
@@ -30,6 +34,30 @@ describe('training presentation progress', () => {
     const viewModel = toTrainingCardViewModel(buildTrainingSummary(), 'admin');
 
     expect(viewModel.progress).toBe(50);
+  });
+
+  it('uses the generated training cover image for cards', () => {
+    const viewModel = toTrainingCardViewModel(buildTrainingSummary(), 'admin');
+
+    expect(viewModel.imageUrl).toBe('https://assets.example.com/training-covers/training-1.png');
+    expect(viewModel.coverImageStatus).toBe('ready');
+    expect(viewModel.imageAlt).toBe('Architecture Basics generated training cover');
+  });
+
+  it('does not fall back to stock images when the generated cover is missing', () => {
+    const viewModel = toTrainingCardViewModel(
+      buildTrainingSummary({
+        coverImageUrl: null,
+        coverImageStatus: 'generating',
+      }),
+      'admin',
+    );
+
+    expect(viewModel.imageUrl).toBeNull();
+    expect(viewModel.coverImageStatus).toBe('generating');
+    expect(viewModel.imageAlt).toBe(
+      'Generated cover image is not available for Architecture Basics',
+    );
   });
 
   it('falls back to zero when the viewer is not assigned', () => {

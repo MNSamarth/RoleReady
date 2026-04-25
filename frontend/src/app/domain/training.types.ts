@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 export type TrainingStatus = 'draft' | 'published' | 'archived';
+export type TrainingCoverImageStatus = 'pending' | 'generating' | 'ready' | 'failed';
 
 const TRAINING_STATUSES: ReadonlySet<string> = new Set<TrainingStatus>([
   'draft',
@@ -17,6 +18,17 @@ export function isTrainingStatus(value: unknown): value is TrainingStatus {
   return typeof value === 'string' && TRAINING_STATUSES.has(value);
 }
 
+const TRAINING_COVER_IMAGE_STATUSES: ReadonlySet<string> = new Set<TrainingCoverImageStatus>([
+  'pending',
+  'generating',
+  'ready',
+  'failed',
+]);
+
+export function isTrainingCoverImageStatus(value: unknown): value is TrainingCoverImageStatus {
+  return typeof value === 'string' && TRAINING_COVER_IMAGE_STATUSES.has(value);
+}
+
 export interface Training {
   readonly id: string;
   readonly projectId: string;
@@ -24,6 +36,10 @@ export interface Training {
   readonly description: string | null;
   readonly status: TrainingStatus;
   readonly createdBy: string;
+  readonly coverImageUrl: string | null;
+  readonly coverImageStatus: TrainingCoverImageStatus;
+  readonly coverImageError: string | null;
+  readonly coverImageGeneratedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

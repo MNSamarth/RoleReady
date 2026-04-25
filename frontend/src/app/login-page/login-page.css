@@ -64,25 +64,11 @@
   text-decoration: none;
 }
 
-.login-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.95rem;
-  background: linear-gradient(145deg, rgba(96, 165, 250, 0.95), rgba(37, 99, 235, 0.78));
-  box-shadow:
-    0 16px 40px rgba(37, 99, 235, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
 .login-heading {
   font-family: 'Iowan Old Style', Baskerville, Georgia, serif;
   font-style: italic;
 }
 
-.login-logo-inner,
 .login-kicker,
 .login-copy,
 .login-message,
@@ -90,11 +76,6 @@
 .login-help,
 .login-link {
   font-family: 'Avenir Next', Arial, sans-serif;
-}
-
-.login-logo-inner {
-  font-size: 1rem;
-  font-weight: 700;
 }
 
 .login-brand .login-heading {

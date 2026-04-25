@@ -25,6 +25,7 @@ import { HlmSkeletonImports } from '@app/ui/skeleton';
 import { OrganizationFacade } from '../services/organization.facade';
 import { TrainingPlayerFacade } from '../services/training-player.facade';
 import { AccentProgressBar } from '../shared/ui/accent-progress-bar';
+import { TrainingCoverImage } from '../shared/ui/training-cover-image';
 import {
   TRAINING_LIBRARY_EMPTY_STATE,
   TRAINING_RESOURCES_EMPTY_STATE,
@@ -46,6 +47,7 @@ type DialogState = 'open' | 'closed';
     HlmIconImports,
     HlmSkeletonImports,
     AccentProgressBar,
+    TrainingCoverImage,
   ],
   providers: [
     provideIcons({

@@ -9,6 +9,7 @@ import { HlmInputImports } from '@app/ui/input';
 import { HlmSelectImports } from '@app/ui/select';
 import { HlmSkeletonImports } from '@app/ui/skeleton';
 import { AccentProgressBar } from '../accent-progress-bar';
+import { TrainingCoverImage } from '../training-cover-image';
 import {
   compareTrainingCards,
   isTrainingSortOption,
@@ -33,6 +34,7 @@ import {
     HlmSelectImports,
     HlmSkeletonImports,
     AccentProgressBar,
+    TrainingCoverImage,
   ],
   providers: [provideIcons({ lucideSearch })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -98,30 +100,38 @@ import {
         @for (training of displayTrainings(); track training.id) {
           <article
             hlmCard
-            class="training-card overflow-hidden border-0 shadow-lg cursor-pointer py-0 gap-0"
+            class="training-card flex h-full overflow-hidden border-0 shadow-lg cursor-pointer py-0 gap-0"
             [attr.data-tone]="training.accent"
             [routerLink]="linkFn()(training)"
           >
             <div class="relative">
-              <img
-                [src]="training.imageUrl"
-                [alt]="training.imageAlt"
-                class="training-image h-48 w-full object-cover"
+              <app-training-cover-image
+                [imageUrl]="training.imageUrl"
+                [imageAlt]="training.imageAlt"
+                [imageStatus]="training.coverImageStatus"
+                imageClass="training-image h-48 w-full object-cover"
+                placeholderClass="training-image h-48 w-full"
               />
-              <div class="image-overlay" aria-hidden="true"></div>
+              @if (training.imageUrl) {
+                <div class="image-overlay" aria-hidden="true"></div>
+              }
             </div>
 
-            <div hlmCardContent class="card-panel space-y-4 p-5">
+            <div hlmCardContent class="card-panel flex min-h-[13rem] flex-1 flex-col gap-4 p-5">
               <div class="space-y-2">
-                <h3 class="text-lg font-semibold tracking-tight">{{ training.title }}</h3>
-                @if (training.description) {
-                  <p class="text-sm leading-6 text-muted-foreground line-clamp-2">
-                    {{ training.description }}
-                  </p>
-                }
+                <h3 class="min-h-14 text-lg font-semibold leading-7 tracking-tight line-clamp-2">
+                  {{ training.title }}
+                </h3>
+                <p
+                  class="min-h-12 text-sm leading-6 text-muted-foreground line-clamp-2"
+                  [class.invisible]="!training.description"
+                  [attr.aria-hidden]="training.description ? null : 'true'"
+                >
+                  {{ training.description || '' }}
+                </p>
               </div>
 
-              <div class="space-y-2">
+              <div class="mt-auto space-y-2">
                 <div
                   class="flex items-center justify-between text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase"
                 >

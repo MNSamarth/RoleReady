@@ -28,6 +28,17 @@ interface ProjectRow {
   updated_at: string;
 }
 
+interface ProjectDocumentRow {
+  readonly id?: string;
+  readonly document_id?: string;
+  readonly project_id: string;
+  readonly filename: string;
+  readonly content_type?: string;
+  readonly size?: number;
+  readonly created_at?: string;
+  readonly updated_at?: string;
+}
+
 function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
@@ -40,6 +51,20 @@ function toProject(row: ProjectRow): Project {
     status: (row.status ?? 'created') as ProjectStatus,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function toProjectDocument(row: ProjectDocumentRow): ProjectDocument {
+  const timestamp = new Date().toISOString();
+
+  return {
+    id: row.document_id ?? row.id ?? '',
+    projectId: row.project_id,
+    filename: row.filename,
+    contentType: row.content_type,
+    size: row.size,
+    createdAt: row.created_at ?? timestamp,
+    updatedAt: row.updated_at ?? timestamp,
   };
 }
 
@@ -142,25 +167,22 @@ export class ProjectService {
 
   // ── GET /projects/{id}/documents ────────────────────────────────────
   async getDocuments(projectId: string): Promise<ServiceResult<ProjectDocument[]>> {
-    const result = await this.api.get<any[]>(`/api/v1/projects/${projectId}/documents`);
+    const result = await this.api.get<ProjectDocumentRow[]>(
+      `/api/v1/projects/${projectId}/documents`,
+    );
     if (result.errorMessage) {
       return { data: null, errorMessage: result.errorMessage };
     }
-    
-    const docs = (result.data ?? []).map(row => ({
-      id: row.id,
-      projectId: row.project_id,
-      filename: row.filename,
-      contentType: row.content_type,
-      size: row.size,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+
+    const docs = (result.data ?? []).map(toProjectDocument);
     return { data: docs, errorMessage: null };
   }
 
   // ── POST /projects/{id}/documents/bulk ──────────────────────────────
-  async uploadDocuments(projectId: string, files: File[]): Promise<ServiceResult<ProjectDocument[]>> {
+  async uploadDocuments(
+    projectId: string,
+    files: File[],
+  ): Promise<ServiceResult<ProjectDocument[]>> {
     if (files.length === 0) return { data: [], errorMessage: null };
 
     const formData = new FormData();
@@ -168,24 +190,16 @@ export class ProjectService {
       formData.append('files', file);
     });
 
-    const result = await this.api.postFormData<any[]>(
+    const result = await this.api.postFormData<ProjectDocumentRow[]>(
       `/api/v1/projects/${projectId}/documents/bulk`,
-      formData
+      formData,
     );
 
     if (result.errorMessage) {
       return { data: null, errorMessage: result.errorMessage };
     }
 
-    const docs = (result.data ?? []).map(row => ({
-      id: row.document_id || row.id,
-      projectId: row.project_id,
-      filename: row.filename,
-      contentType: row.content_type,
-      size: row.size,
-      createdAt: row.created_at || new Date().toISOString(),
-      updatedAt: row.updated_at || new Date().toISOString(),
-    }));
+    const docs = (result.data ?? []).map(toProjectDocument);
     return { data: docs, errorMessage: null };
   }
 }

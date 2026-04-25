@@ -50,6 +50,7 @@ from app.services.project.queries import (
     list_project_records,
 )
 from app.services.training.commands import create_training_from_project
+from app.services.training.cover_jobs import schedule_training_cover_generation
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -180,6 +181,7 @@ async def list_project_assets(access: ProjectMemberAccess):
 async def create_project_training(
     project_id: str,
     body: TrainingCreateFromProject,
+    background_tasks: BackgroundTasks,
     access: ProjectAdminAccess,
 ):
     if access.project_id != project_id:
@@ -196,6 +198,12 @@ async def create_project_training(
         asset_types=[asset_type for asset_type in body.asset_types],
         assignee_ids=[str(assignee_id) for assignee_id in body.assignee_ids],
         publish=body.publish,
+    )
+    schedule_training_cover_generation(
+        background_tasks,
+        project_id=access.project_id,
+        training_id=training["id"],
+        user_id=access.user_id,
     )
     return TrainingResponse(**training)
 

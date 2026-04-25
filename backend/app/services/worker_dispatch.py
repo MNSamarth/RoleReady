@@ -15,6 +15,7 @@ from app.services.pipeline_steps import (
     run_video_generation,
 )
 from app.services.project_status_service import get_project_status, update_project_status
+from app.services.training.cover_generation import run_training_cover_generation
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,9 @@ def dispatch_job(
                 model=_optional_str_param(params, "model") or "tts-1",
                 fmt=_optional_str_param(params, "format") or "mp3",
             )
+            return
+        if job_type == "training_cover_generation":
+            run_training_cover_generation(_required_str_param(params, "training_id"))
             return
 
         raise ValueError(f"Unknown job_type: {job_type}")

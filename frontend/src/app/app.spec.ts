@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { MediaMatcher } from '@angular/cdk/layout';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
 
@@ -6,7 +7,19 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        {
+          provide: MediaMatcher,
+          useValue: {
+            matchMedia: () => ({
+              matches: false,
+              addEventListener: () => undefined,
+              removeEventListener: () => undefined,
+            }),
+          },
+        },
+      ],
     }).compileComponents();
   });
 

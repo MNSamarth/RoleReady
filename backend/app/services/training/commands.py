@@ -5,7 +5,12 @@ from datetime import datetime
 
 from app.core.exceptions import InfraError, NotFoundError, ValidationError
 from app.repositories.training_repository import TrainingRepository
-from app.repositories.types import ModuleProgressRow, TrainingAssignmentRow, TrainingModuleRow, TrainingRow
+from app.repositories.types import (
+    ModuleProgressRow,
+    TrainingAssignmentRow,
+    TrainingModuleRow,
+    TrainingRow,
+)
 from app.services.training.queries import compute_assignment_progress
 
 
@@ -26,6 +31,7 @@ def create_training_record(
         "description": description,
         "status": status,
         "created_by": created_by,
+        "cover_image_status": "generating",
         "created_at": now,
         "updated_at": now,
     }
@@ -52,7 +58,7 @@ def create_training_from_project(
     normalized_assignee_ids = dedupe_preserving_order(assignee_ids)
 
     try:
-        return repo.rpc_create_training_from_project(
+        training = repo.rpc_create_training_from_project(
             {
                 "p_project_id": project_id,
                 "p_organization_id": organization_id,
@@ -64,6 +70,14 @@ def create_training_from_project(
                 "p_assignee_ids": normalized_assignee_ids,
                 "p_publish": publish,
             }
+        )
+        return repo.update_training(
+            training["id"],
+            {
+                "cover_image_status": "generating",
+                "cover_image_error": None,
+                "updated_at": datetime.utcnow().isoformat(),
+            },
         )
     except InfraError as exc:
         _raise_training_rpc_error(exc, default_message="Failed to create training from project")

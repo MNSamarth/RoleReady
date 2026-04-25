@@ -7,6 +7,7 @@ import { OrganizationFacade } from '../services/organization.facade';
 import {
   isViewerAssignedToTraining,
   toTrainingCardViewModel,
+  TRAINING_MANAGER_EMPTY_STATE,
   TRAINING_ASSIGNED_EMPTY_STATE,
   type TrainingEmptyStateViewModel,
   type TrainingCardViewModel,
@@ -46,15 +47,16 @@ export class TrainingListPage {
   private readonly trainingFacade = inject(TrainingFacade);
   private readonly orgFacade = inject(OrganizationFacade);
 
-  protected readonly emptyState = computed<TrainingEmptyStateViewModel>(
-    () => TRAINING_ASSIGNED_EMPTY_STATE,
+  protected readonly emptyState = computed<TrainingEmptyStateViewModel>(() =>
+    this.orgFacade.isAdmin() ? TRAINING_MANAGER_EMPTY_STATE : TRAINING_ASSIGNED_EMPTY_STATE,
   );
-  protected readonly trainings = computed(() =>
-    this.trainingFacade
+  protected readonly trainings = computed(() => {
+    const viewerMode = this.orgFacade.isAdmin() ? 'admin' : 'member';
+    return this.trainingFacade
       .organizationTrainings()
-      .filter(isViewerAssignedToTraining)
-      .map((training) => toTrainingCardViewModel(training, 'member')),
-  );
+      .filter((training) => viewerMode === 'admin' || isViewerAssignedToTraining(training))
+      .map((training) => toTrainingCardViewModel(training, viewerMode));
+  });
   protected readonly isLoading = this.trainingFacade.organizationTrainingsLoading;
   protected readonly errorMessage = computed(
     () => this.trainingFacade.organizationTrainingsError()?.message ?? null,

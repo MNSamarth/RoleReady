@@ -187,10 +187,12 @@
         </div>
 
         <div class="space-y-6 p-6">
-          <img
-            [src]="training.imageUrl"
-            [alt]="training.imageAlt"
-            class="h-56 w-full rounded-xl object-cover"
+          <app-training-cover-image
+            [imageUrl]="training.imageUrl"
+            [imageAlt]="training.imageAlt"
+            [imageStatus]="training.coverImageStatus"
+            imageClass="h-56 w-full rounded-xl object-cover"
+            placeholderClass="h-56 w-full rounded-xl"
           />
 
           @if (training.description) {

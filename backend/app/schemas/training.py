@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 
 TrainingStatus = Literal["draft", "published", "archived"]
+TrainingCoverImageStatus = Literal["pending", "generating", "ready", "failed"]
 ModuleType = Literal["video", "audio", "document", "quiz", "infographic", "mindmap", "summary"]
 AssignmentStatus = Literal["assigned", "in_progress", "completed"]
 ModuleProgressStatus = Literal["not_started", "in_progress", "completed"]
@@ -41,6 +42,10 @@ class TrainingResponse(BaseModel):
     description: Optional[str]
     status: TrainingStatus
     created_by: str
+    cover_image_url: Optional[str] = None
+    cover_image_status: TrainingCoverImageStatus = "pending"
+    cover_image_error: Optional[str] = None
+    cover_image_generated_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 

@@ -44,6 +44,7 @@ import {
   TESTIMONIALS,
   WEEKDAY_STREAK,
 } from './landing-page.content';
+import { ServiceIcon } from '../shared/ui/service-icon';
 
 interface CountUpTarget {
   readonly prefix: string;
@@ -55,7 +56,7 @@ interface CountUpTarget {
 
 @Component({
   selector: 'app-landing-page',
-  imports: [RouterLink, NgIcon],
+  imports: [RouterLink, NgIcon, ServiceIcon],
   providers: [
     provideIcons({
       lucideArrowUpRight,

@@ -8,12 +8,15 @@ import {
   PLATFORM_ID,
   signal,
 } from '@angular/core';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import type {
   CreateTrainingFromProjectPayload,
+  Training,
   TrainingOverview,
   TrainingSummary,
 } from '../domain/training.types';
 import { infraError, validationError, type TrainingError } from '../domain/training.errors';
+import { getSupabaseClientState } from '../lib/supabase.client';
 import { OrganizationFacade } from './organization.facade';
 import { TrainingService } from './training.service';
 
@@ -60,6 +63,8 @@ export class TrainingFacade {
   private readonly overviewsByTrainingId = signal<Record<string, TrainingOverview | undefined>>({});
   private readonly queryStates = signal<Record<string, QueryState>>({});
   private readonly inFlightQueries = new Map<string, Promise<void>>();
+  private trainingRealtimeChannel: RealtimeChannel | null = null;
+  private trainingRealtimeOrgId: string | null = null;
 
   readonly isCreating = signal(false);
   readonly createError = signal<TrainingError | null>(null);
@@ -92,9 +97,11 @@ export class TrainingFacade {
     effect(() => {
       const orgId = this.orgFacade.activeOrgId();
       if (!orgId) {
+        this.unsubscribeTrainingChanges();
         return;
       }
       void this.ensureOrganizationTrainings(orgId);
+      this.subscribeToTrainingChanges(orgId);
     });
 
     if (isPlatformBrowser(this.platformId)) {
@@ -112,6 +119,7 @@ export class TrainingFacade {
       this.destroyRef.onDestroy(() => {
         window.removeEventListener('focus', handleWindowFocus);
         document.removeEventListener('visibilitychange', handleVisibilityChange);
+        this.unsubscribeTrainingChanges();
       });
     }
   }
@@ -237,7 +245,11 @@ export class TrainingFacade {
     }
 
     const orgId = this.orgFacade.activeOrgId();
-    await Promise.all([
+    if (result.data) {
+      this.commitCreatedTraining(projectId, result.data, payload);
+    }
+
+    void Promise.all([
       orgId ? this.ensureOrganizationTrainings(orgId, { force: true }) : Promise.resolve(),
       this.ensureProjectTrainings(projectId, { force: true }),
       result.data
@@ -324,15 +336,107 @@ export class TrainingFacade {
     }));
   }
 
-  private async revalidateCachedQueries(): Promise<void> {
+  private async revalidateCachedQueries(options: { force?: boolean } = {}): Promise<void> {
     const orgId = this.orgFacade.activeOrgId();
     const projectIds = Object.keys(this.projectSummariesByProjectId());
     const trainingIds = Object.keys(this.overviewsByTrainingId());
 
     await Promise.all([
-      orgId ? this.ensureOrganizationTrainings(orgId) : Promise.resolve(),
-      ...projectIds.map((projectId) => this.ensureProjectTrainings(projectId)),
-      ...trainingIds.map((trainingId) => this.ensureTrainingOverview(trainingId)),
+      orgId ? this.ensureOrganizationTrainings(orgId, { force: options.force }) : Promise.resolve(),
+      ...projectIds.map((projectId) =>
+        this.ensureProjectTrainings(projectId, { force: options.force }),
+      ),
+      ...trainingIds.map((trainingId) =>
+        this.ensureTrainingOverview(trainingId, { force: options.force }),
+      ),
     ]);
   }
+
+  private commitCreatedTraining(
+    projectId: string,
+    training: Training,
+    payload: CreateTrainingFromProjectPayload,
+  ): void {
+    const orgId = this.orgFacade.activeOrgId();
+    const summary: TrainingSummary = {
+      ...training,
+      moduleCount: payload.assetTypes.length,
+      assignmentCount: payload.assigneeIds.length,
+      averageProgressPct: 0,
+      viewerAssignmentId: null,
+      viewerAssignmentStatus: null,
+      viewerProgressPct: null,
+    };
+
+    if (orgId) {
+      this.organizationSummariesByOrgId.update((record) => ({
+        ...record,
+        [orgId]: upsertTrainingSummary(record[orgId] ?? [], summary),
+      }));
+    }
+
+    this.projectSummariesByProjectId.update((record) => ({
+      ...record,
+      [projectId]: upsertTrainingSummary(record[projectId] ?? [], summary),
+    }));
+  }
+
+  private subscribeToTrainingChanges(orgId: string): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    if (this.trainingRealtimeChannel && this.trainingRealtimeOrgId === orgId) {
+      return;
+    }
+
+    this.unsubscribeTrainingChanges();
+
+    const { client } = getSupabaseClientState();
+    if (!client) return;
+
+    this.trainingRealtimeChannel = client
+      .channel(`training-changes:${orgId}`)
+      .on<Record<string, unknown>>(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'RoleReady',
+          table: 'training',
+        },
+        (payload) => {
+          const projectId = readProjectIdFromTrainingPayload(payload.new, payload.old);
+          void this.ensureOrganizationTrainings(orgId, { force: true });
+          if (projectId && this.projectSummariesByProjectId()[projectId]) {
+            void this.ensureProjectTrainings(projectId, { force: true });
+          }
+        },
+      )
+      .subscribe();
+    this.trainingRealtimeOrgId = orgId;
+  }
+
+  private unsubscribeTrainingChanges(): void {
+    if (!this.trainingRealtimeChannel) return;
+    this.trainingRealtimeChannel.unsubscribe();
+    this.trainingRealtimeChannel = null;
+    this.trainingRealtimeOrgId = null;
+  }
+}
+
+function upsertTrainingSummary(
+  current: readonly TrainingSummary[],
+  next: TrainingSummary,
+): readonly TrainingSummary[] {
+  const existingIndex = current.findIndex((training) => training.id === next.id);
+  if (existingIndex < 0) {
+    return [next, ...current];
+  }
+
+  return current.map((training, index) => (index === existingIndex ? next : training));
+}
+
+function readProjectIdFromTrainingPayload(
+  next: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): string | null {
+  const projectId = next['project_id'] ?? previous['project_id'];
+  return typeof projectId === 'string' ? projectId : null;
 }

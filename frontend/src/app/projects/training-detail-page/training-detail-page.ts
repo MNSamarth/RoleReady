@@ -47,6 +47,10 @@ import { ApiClient } from '../../services/api.client';
 import { GamificationFacade } from '../../services/gamification.facade';
 import { LearningSessionService } from '../../shared/learning/learning-session.service';
 import { MediaTracker } from '../../shared/learning/media-tracker';
+import {
+  ProjectAssetContentViewer,
+  type ProjectAssetContent,
+} from '../../shared/ui/project-asset-content-viewer';
 import type { TrainingAssignment, TrainingModule, Training } from '../../domain/training.types';
 
 type ModuleNodeStatus = 'completed' | 'current' | 'locked';
@@ -56,15 +60,6 @@ interface ModuleNode {
   readonly index: number;
   readonly status: ModuleNodeStatus;
   readonly icon: string;
-}
-
-interface ModuleContent {
-  readonly type: string;
-  readonly text: string | null;
-  readonly imageUrl: string | null;
-  readonly audioUrl: string | null;
-  readonly audioFormat: string | null;
-  readonly videoUrl: string | null;
 }
 
 interface RankedLearner {
@@ -106,6 +101,7 @@ const RANK_ICON: Record<number, string> = {
     HlmCardImports,
     HlmSkeletonImports,
     HlmSpinnerImports,
+    ProjectAssetContentViewer,
   ],
   providers: [
     provideIcons({
@@ -185,7 +181,7 @@ const RANK_ICON: Record<number, string> = {
       <div class="mb-4 flex items-center justify-between">
         <a hlmBtn variant="ghost" size="sm" class="-ml-2" [routerLink]="backLink()">
           <ng-icon name="lucideArrowLeft" />
-          Back to project
+          Back to training
         </a>
 
         <nav class="flex items-center gap-1" aria-label="Your learning stats">
@@ -390,102 +386,27 @@ const RANK_ICON: Record<number, string> = {
                       <p class="text-sm text-muted-foreground">Loading module content...</p>
                     </div>
                   } @else if (activeContent()) {
-                    @switch (activeContent()!.type) {
-                      @case ('summary') {
-                        <div class="prose prose-sm max-w-none dark:prose-invert">
-                          <p class="whitespace-pre-wrap leading-7">{{ activeContent()!.text }}</p>
-                        </div>
-                      }
-                      @case ('infographic') {
-                        <div class="space-y-4">
-                          @if (activeContent()!.imageUrl) {
-                            <img
-                              [src]="activeContent()!.imageUrl"
-                              alt="Infographic"
-                              class="w-full rounded-xl"
-                            />
-                          }
-                          @if (activeContent()!.text) {
-                            <p class="text-sm text-muted-foreground whitespace-pre-wrap">
-                              {{ activeContent()!.text }}
-                            </p>
-                          }
-                        </div>
-                      }
-                      @case ('mindmap') {
-                        <div class="rounded-xl border bg-muted/30 p-4">
-                          <pre class="text-sm overflow-x-auto whitespace-pre-wrap">{{
-                            activeContent()!.text
-                          }}</pre>
-                        </div>
-                      }
-                      @case ('audio') {
-                        <div class="space-y-4">
-                          @if (activeContent()!.audioUrl) {
-                            <audio controls class="w-full" [src]="activeContent()!.audioUrl">
-                              Your browser does not support audio playback.
-                            </audio>
-                          }
-                          @if (activeContent()!.text) {
-                            <details class="rounded-xl border p-4">
-                              <summary class="cursor-pointer text-sm font-medium">
-                                Narration Script
-                              </summary>
-                              <p class="mt-3 text-sm text-muted-foreground whitespace-pre-wrap">
-                                {{ activeContent()!.text }}
-                              </p>
-                            </details>
-                          }
-                        </div>
-                      }
-                      @case ('video') {
-                        @if (activeContent()!.videoUrl) {
-                          <video
-                            controls
-                            preload="metadata"
-                            class="aspect-video w-full rounded-xl bg-black"
-                            [src]="activeContent()!.videoUrl!"
-                          >
-                            Your browser does not support video playback.
-                          </video>
-                        } @else {
-                          <div
-                            class="flex aspect-video items-center justify-center rounded-xl border border-dashed bg-muted/30"
-                          >
-                            <div class="space-y-2 text-center">
-                              <ng-icon name="lucidePlay" class="text-3xl text-muted-foreground" />
-                              <p class="text-sm text-muted-foreground">
-                                Video is still being generated.
-                              </p>
-                            </div>
-                          </div>
-                        }
-                      }
-                      @default {
-                        <p class="py-4 text-center text-sm text-muted-foreground">
-                          Content viewer for "{{ activeContent()!.type }}" modules is not
-                          implemented yet.
-                        </p>
-                      }
-                    }
+                    <app-project-asset-content-viewer [content]="activeContent()" />
 
-                    <div class="mt-6 flex justify-center">
-                      <button
-                        hlmBtn
-                        size="lg"
-                        class="w-full sm:w-auto"
-                        [disabled]="isCompleting()"
-                        (click)="completeModule()"
-                      >
-                        @if (isCompleting()) {
-                          <hlm-spinner class="mr-2" />
-                          Saving...
-                        } @else {
-                          <ng-icon name="lucideCheck" class="mr-1" />
-                          Complete Module
-                        }
-                      </button>
-                    </div>
+                    @if (!isActiveModuleCompleted()) {
+                      <div class="mt-6 flex justify-center">
+                        <button
+                          hlmBtn
+                          size="lg"
+                          class="w-full sm:w-auto"
+                          [disabled]="isCompleting()"
+                          (click)="completeModule()"
+                        >
+                          @if (isCompleting()) {
+                            <hlm-spinner class="mr-2" />
+                            Saving...
+                          } @else {
+                            <ng-icon name="lucideCheck" class="mr-1" />
+                            Complete Module
+                          }
+                        </button>
+                      </div>
+                    }
                   } @else {
                     <p class="py-4 text-center text-sm text-muted-foreground">
                       No content available for this module yet.
@@ -816,13 +737,12 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
 
   // Module viewer state
   protected readonly activeModule = signal<TrainingModule | null>(null);
-  protected readonly activeContent = signal<ModuleContent | null>(null);
+  protected readonly activeContent = signal<ProjectAssetContent | null>(null);
   protected readonly contentLoading = signal(false);
   protected readonly isCompleting = signal(false);
   protected readonly backLink = computed(() => {
     const orgSlug = this.orgFacade.activeOrgSlug();
-    const projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
-    return `/${orgSlug}/projects/${projectId}`;
+    return `/${orgSlug}/training`;
   });
 
   protected readonly completedIds = computed<ReadonlySet<string>>(
@@ -833,6 +753,10 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
           .map((progress) => progress.moduleId),
       ),
   );
+  protected readonly isActiveModuleCompleted = computed(() => {
+    const activeModule = this.activeModule();
+    return activeModule ? this.completedIds().has(activeModule.id) : false;
+  });
   protected readonly completedModuleCount = computed(() => this.completedIds().size);
 
   protected readonly overallProgress = computed(() => {
@@ -970,7 +894,7 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
   protected async completeModule(): Promise<void> {
     const mod = this.activeModule();
     const assignment = this.myAssignment;
-    if (!mod || !assignment) return;
+    if (!mod || !assignment || this.completedIds().has(mod.id)) return;
 
     this.isCompleting.set(true);
 
@@ -1055,7 +979,10 @@ export class TrainingDetailPage implements OnInit, OnDestroy {
     }, 100);
   }
 
-  private async fetchModuleContent(type: string, projectId: string): Promise<ModuleContent | null> {
+  private async fetchModuleContent(
+    type: string,
+    projectId: string,
+  ): Promise<ProjectAssetContent | null> {
     switch (type) {
       case 'summary': {
         const r = await this.api.get<{ content: string | null }>(
