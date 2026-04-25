@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     # Cloud Tasks / Worker
     use_cloud_tasks: bool = False
     gcp_project_id: str = ""
-    gcp_region: str = "europe-west1"
+    gcp_region: str = "us-east1"
     cloud_tasks_queue: str = "role-ready-jobs"
     worker_url: str = ""
     cloud_tasks_service_account: str = ""
