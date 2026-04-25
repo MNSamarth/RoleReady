@@ -10,7 +10,6 @@ Cloud Tasks service account (via OIDC) can invoke this service.
 """
 
 import logging
-from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
@@ -28,7 +27,7 @@ class TaskPayload(BaseModel):
     job_id: str
     job_type: str
     project_id: str
-    params: dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, object] = Field(default_factory=dict)
 
 
 @app.get("/health")
