@@ -207,24 +207,9 @@ def _run_ai_generation(project_id: str) -> bool:
         except Exception as exc:
             logger.error("Audio generation failed for project %s: %s", project_id, exc)
 
-    # 7. Video generation (fullbleed narrated slideshow)
-    try:
-        logger.info("Generating video for project %s …", project_id)
-        project = get_project(project_id)
-        title = (project or {}).get("title") or "Project"
-        description = (project or {}).get("description") or ""
-        prompt = title if not description else f"{title}: {description}"
-        run_video_generation(
-            project_id,
-            prompt=prompt,
-            max_docs=6,
-            require_context=False,
-            max_slides=8,
-        )
-        video_ok = True
-        logger.info("Video generated and saved for project %s", project_id)
-    except Exception as exc:
-        logger.error("Video generation failed for project %s: %s", project_id, exc)
+    # Video generation is removed from the automatic pipeline because it takes ~10-15 mins
+    # and blocks pipeline completion. It should be triggered via its standalone API.
+    video_ok = False
 
     all_ok = (
         summary_ok
@@ -233,15 +218,14 @@ def _run_ai_generation(project_id: str) -> bool:
         and pinpoint_ok
         and architecture_ok
         and audio_ok
-        and video_ok
     )
-    any_ok = any([summary_ok, infographic_ok, mindmap_ok, pinpoint_ok, architecture_ok, audio_ok, video_ok])
+    any_ok = any([summary_ok, infographic_ok, mindmap_ok, pinpoint_ok, architecture_ok, audio_ok])
 
     logger.info(
         "AI generation results for project %s: summary=%s infographic=%s mindmap=%s "
-        "pinpoint=%s architecture=%s audio=%s video=%s",
+        "pinpoint=%s architecture=%s audio=%s",
         project_id, summary_ok, infographic_ok, mindmap_ok,
-        pinpoint_ok, architecture_ok, audio_ok, video_ok,
+        pinpoint_ok, architecture_ok, audio_ok
     )
 
     return all_ok, any_ok
