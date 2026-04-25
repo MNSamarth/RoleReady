@@ -12,7 +12,7 @@ poll for progress.
 
 import logging
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from app.core.exceptions import NotFoundError
 from app.services.content_generation.summarization import summarize_embeddings
@@ -35,6 +35,8 @@ from app.services.project_status_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+ProjectPipelineResult = Literal["completed", "failed", "no_data_sources", "not_found"]
 
 
 # ---------------------------------------------------------------------------
@@ -244,7 +246,10 @@ def _has_data_sources(project: dict, github_link_override: Optional[str] = None)
     return project_has_documents(project["id"])
 
 
-def run_project_pipeline(project_id: str, github_link_override: Optional[str] = None) -> None:
+def run_project_pipeline(
+    project_id: str,
+    github_link_override: Optional[str] = None,
+) -> ProjectPipelineResult:
     """
     Full background pipeline executed after a project is created.
 
@@ -270,7 +275,7 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
         project = get_project(project_id)
     except NotFoundError:
         logger.error("Pipeline aborted – project %s not found", project_id)
-        return
+        return "not_found"
 
     # ── Guard: only proceed when there is something to ingest ──────────
     try:
@@ -281,7 +286,7 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
             project_id,
         )
         update_project_status(project_id, "failed")
-        return
+        return "failed"
 
     if not has_data_sources:
         logger.info(
@@ -289,7 +294,7 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
             "pipeline will not run. Project stays in 'created' status.",
             project_id,
         )
-        return
+        return "no_data_sources"
 
     # ── Step 1: Data Ingestion ──────────────────────────────────────────
     update_project_status(project_id, "ingesting")
@@ -299,7 +304,7 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
     if not ingestion_ok:
         logger.warning("All ingestion sources failed for project %s – marking failed", project_id)
         update_project_status(project_id, "failed")
-        return
+        return "failed"
 
     update_project_status(project_id, "ingestion_completed")
 
@@ -311,9 +316,12 @@ def run_project_pipeline(project_id: str, github_link_override: Optional[str] = 
     if all_ok:
         update_project_status(project_id, "completed")
         logger.info("=== Pipeline completed for project %s ===", project_id)
+        return "completed"
     elif any_ok:
         update_project_status(project_id, "completed")
         logger.warning("=== Pipeline completed with partial errors for project %s ===", project_id)
+        return "completed"
     else:
         update_project_status(project_id, "failed")
         logger.warning("=== Pipeline failed (AI generation) for project %s ===", project_id)
+        return "failed"

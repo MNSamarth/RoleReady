@@ -49,7 +49,6 @@ from app.services.project.queries import (
     list_project_asset_records,
     list_project_records,
 )
-from app.services.project_status_service import update_project_status
 from app.services.training.commands import create_training_from_project
 
 logger = logging.getLogger(__name__)
@@ -104,7 +103,6 @@ async def create_project(
                 job_type="project_pipeline",
                 project_id=project_id,
             )
-            update_project_status(project_id, "ingesting")
         else:
             background_tasks.add_task(run_project_pipeline, project_id)
     except Exception as exc:
