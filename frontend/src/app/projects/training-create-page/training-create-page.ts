@@ -347,6 +347,11 @@ export class TrainingCreatePage implements OnInit {
     return `/${orgSlug}/projects/${this.projectId()}`;
   });
 
+  protected readonly trainingListLink = computed(() => {
+    const orgSlug = this.orgFacade.activeOrgSlug();
+    return `/${orgSlug}/training`;
+  });
+
   protected readonly selectedAssetCount = computed(
     () => this.selectableAssets().filter((a) => a.selected).length,
   );
@@ -424,7 +429,7 @@ export class TrainingCreatePage implements OnInit {
       return;
     }
 
-    void this.router.navigateByUrl(this.backLink());
+    void this.router.navigateByUrl(this.trainingListLink());
   }
 
   protected toggleAssetSelection(assetType: ProjectAssetType, selected: boolean): void {

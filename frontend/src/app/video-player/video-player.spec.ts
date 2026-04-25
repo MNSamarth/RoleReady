@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { VideoPlayer } from './video-player';
 import { OrganizationFacade } from '../services/organization.facade';
@@ -13,6 +14,7 @@ describe('VideoPlayer', () => {
     await TestBed.configureTestingModule({
       imports: [VideoPlayer],
       providers: [
+        provideRouter([]),
         {
           provide: TrainingPlayerFacade,
           useValue: {

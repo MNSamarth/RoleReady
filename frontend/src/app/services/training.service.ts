@@ -9,6 +9,7 @@ import type {
   ModuleType,
   Training,
   TrainingAssignment,
+  TrainingCoverImageStatus,
   TrainingLeaderboardEntry,
   TrainingOverview,
   TrainingSummary,
@@ -20,6 +21,7 @@ import {
   isAssignmentStatus,
   isModuleProgressStatus,
   isModuleType,
+  isTrainingCoverImageStatus,
   isTrainingStatus,
 } from '../domain/training.types';
 
@@ -30,6 +32,10 @@ interface TrainingRow {
   description: string | null;
   status: unknown;
   created_by: string;
+  cover_image_url?: string | null;
+  cover_image_status?: unknown;
+  cover_image_error?: string | null;
+  cover_image_generated_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -113,6 +119,16 @@ function parseTrainingStatus(value: unknown): TrainingStatus {
   return value;
 }
 
+function parseTrainingCoverImageStatus(value: unknown): TrainingCoverImageStatus {
+  if (value === undefined || value === null) {
+    return 'pending';
+  }
+  if (!isTrainingCoverImageStatus(value)) {
+    throw new Error(`Invalid training cover image status: ${String(value)}`);
+  }
+  return value;
+}
+
 function parseModuleType(value: unknown): ModuleType {
   if (!isModuleType(value)) {
     throw new Error(`Invalid module type: ${String(value)}`);
@@ -142,6 +158,10 @@ function toTraining(row: TrainingRow): Training {
     description: row.description,
     status: parseTrainingStatus(row.status),
     createdBy: row.created_by,
+    coverImageUrl: row.cover_image_url ?? null,
+    coverImageStatus: parseTrainingCoverImageStatus(row.cover_image_status),
+    coverImageError: row.cover_image_error ?? null,
+    coverImageGeneratedAt: row.cover_image_generated_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -13,6 +13,7 @@ JobType = Literal[
     'mindmap_generation',
     'tts_generation',
     'video_generation',
+    'training_cover_generation',
 ]
 JobStatus = Literal['pending', 'running', 'completed', 'failed']
 

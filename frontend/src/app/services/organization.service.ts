@@ -10,6 +10,11 @@ import type {
 } from '../domain/organization.types';
 import type { ServiceResult } from '../domain/service-result';
 
+const ORGANIZATION_NAME_COLLATOR = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
 interface MembershipRow {
   id: string;
   role: OrganizationRole;
@@ -78,8 +83,8 @@ export class OrganizationService {
       return { data: null, errorMessage: error.message };
     }
 
-    const memberships: OrganizationMembership[] = (data as unknown as MembershipRow[]).map(
-      (row) => ({
+    const memberships: OrganizationMembership[] = (data as unknown as MembershipRow[])
+      .map((row) => ({
         membershipId: row.id,
         organization: {
           id: row.organization.id,
@@ -91,8 +96,8 @@ export class OrganizationService {
         },
         role: row.role,
         joinedAt: row.created_at,
-      }),
-    );
+      }))
+      .sort(compareOrganizationMembershipByName);
 
     return { data: memberships, errorMessage: null };
   }
@@ -276,4 +281,23 @@ export class OrganizationService {
       errorMessage: null,
     };
   }
+}
+
+export function compareOrganizationMembershipByName(
+  left: OrganizationMembership,
+  right: OrganizationMembership,
+): number {
+  const nameComparison = ORGANIZATION_NAME_COLLATOR.compare(
+    left.organization.name,
+    right.organization.name,
+  );
+  if (nameComparison !== 0) return nameComparison;
+
+  const slugComparison = ORGANIZATION_NAME_COLLATOR.compare(
+    left.organization.slug,
+    right.organization.slug,
+  );
+  if (slugComparison !== 0) return slugComparison;
+
+  return left.organization.id.localeCompare(right.organization.id);
 }

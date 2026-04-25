@@ -27,6 +27,7 @@ import {
 import type { DashboardAccentTone } from './dashboard.models';
 import { getDashboardWelcomeIdentity } from './dashboard.presentation';
 import { TrainingCardGrid } from '../shared/ui/training-card-grid/training-card-grid';
+import { TrainingCoverImage } from '../shared/ui/training-cover-image';
 
 type DialogState = 'open' | 'closed';
 
@@ -40,6 +41,7 @@ type DialogState = 'open' | 'closed';
     HlmDialogImports,
     HlmSkeletonImports,
     TrainingCardGrid,
+    TrainingCoverImage,
   ],
   providers: [
     provideIcons({

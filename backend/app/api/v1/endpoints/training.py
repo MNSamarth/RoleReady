@@ -3,7 +3,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 
 from app.core.auth import (
     AssignmentAccess,
@@ -45,6 +45,7 @@ from app.services.training.commands import (
     update_module_record,
     update_training_record,
 )
+from app.services.training.cover_jobs import schedule_training_cover_generation
 from app.services.training.queries import (
     get_assignment_record_with_progress,
     get_training_overview_record,
@@ -60,7 +61,11 @@ assignment_router = APIRouter()
 
 
 @router.post("/", response_model=TrainingResponse)
-async def create_training(body: TrainingCreate, user: CurrentUser):
+async def create_training(
+    body: TrainingCreate,
+    background_tasks: BackgroundTasks,
+    user: CurrentUser,
+):
     project_id = str(body.project_id)
     organization_id = await get_project_organization_id(project_id)
     await authorize_organization_admin(user, organization_id)
@@ -72,6 +77,12 @@ async def create_training(body: TrainingCreate, user: CurrentUser):
         description=body.description,
         created_by=user.user_id,
         status="draft",
+    )
+    schedule_training_cover_generation(
+        background_tasks,
+        project_id=project_id,
+        training_id=row["id"],
+        user_id=user.user_id,
     )
     return TrainingResponse(**row)
 

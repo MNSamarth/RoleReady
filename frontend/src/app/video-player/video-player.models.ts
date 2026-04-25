@@ -1,4 +1,5 @@
 import type { TrainingAccentTone } from '../domain/training-presentation';
+import type { TrainingCoverImageStatus } from '../domain/training.types';
 
 export interface TrainingPlayerResourceViewModel {
   readonly id: string;
@@ -17,8 +18,9 @@ export interface TrainingPlayerViewModel {
   readonly progressLabel: string;
   readonly progressHint: string;
   readonly accent: TrainingAccentTone;
-  readonly imageUrl: string;
+  readonly imageUrl: string | null;
   readonly imageAlt: string;
+  readonly coverImageStatus: TrainingCoverImageStatus;
   readonly updatedAtLabel: string;
   readonly updatedAt: string;
   readonly resources: readonly TrainingPlayerResourceViewModel[];

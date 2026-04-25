@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ServiceIcon } from '../shared/ui/service-icon';
 import { AuthFacade } from '../services/auth.facade';
 
 /**
@@ -12,7 +13,7 @@ import { AuthFacade } from '../services/auth.facade';
  */
 @Component({
   selector: 'app-login-page',
-  imports: [RouterLink],
+  imports: [RouterLink, ServiceIcon],
   templateUrl: './login-page.html',
   styleUrl: './login-page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_output_dimensionality: int = 3072
+    training_cover_image_model: str = "gemini-3-pro-image-preview"
+    training_cover_image_size: str = "1K"
     cors_origins: str = "http://localhost:4200"
 
     # Cloud Tasks / Worker

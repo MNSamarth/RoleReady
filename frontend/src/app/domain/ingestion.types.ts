@@ -4,7 +4,8 @@ export type JobType =
   | 'infographic_generation'
   | 'mindmap_generation'
   | 'tts_generation'
-  | 'video_generation';
+  | 'video_generation'
+  | 'training_cover_generation';
 export type JobStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type GenerationStatus = 'idle' | JobStatus;
 
@@ -15,6 +16,7 @@ const JOB_TYPES: ReadonlySet<string> = new Set<JobType>([
   'mindmap_generation',
   'tts_generation',
   'video_generation',
+  'training_cover_generation',
 ]);
 const JOB_STATUSES: ReadonlySet<string> = new Set<JobStatus>([
   'pending',

@@ -161,7 +161,7 @@ import { OrganizationFacade } from '../../services/organization.facade';
 
               <!-- Documents Upload -->
               <div class="space-y-2 mt-4">
-                <label hlmLabel>Documents</label>
+                <p class="text-sm font-medium leading-none">Documents</p>
                 <div class="space-y-2">
                   @if (selectedFiles.length > 0) {
                     <ul class="space-y-2">

@@ -53,3 +53,5 @@ supabase/.branches/
 CLAUDE.md
 .codex
 AGENTS.md
+
+public/assets

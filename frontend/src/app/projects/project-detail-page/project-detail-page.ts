@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   inject,
   OnDestroy,
   OnInit,
@@ -10,7 +9,6 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { Marked } from 'marked';
 import {
   lucideArrowLeft,
   lucideBadgeCheck,
@@ -44,6 +42,8 @@ import { JobRealtimeService } from '../../services/job-realtime.service';
 import { getSupabaseClientState } from '../../lib/supabase.client';
 import { isProjectStatus } from '../../domain/project.types';
 import { ExportService } from '../../services/export.service';
+import { MarkdownContent } from '../../shared/ui/markdown-content';
+import { MermaidMindmapViewer } from '../../shared/ui/mermaid-mindmap-viewer';
 
 @Component({
   selector: 'app-project-detail-page',
@@ -60,6 +60,8 @@ import { ExportService } from '../../services/export.service';
     HlmSkeletonImports,
     HlmSpinnerImports,
     HlmTableImports,
+    MarkdownContent,
+    MermaidMindmapViewer,
   ],
   providers: [
     provideIcons({
@@ -376,9 +378,7 @@ import { ExportService } from '../../services/export.service';
                 @if (info.infographicText) {
                   <details class="mt-4">
                     <summary class="cursor-pointer text-sm font-medium">Text outline</summary>
-                    <div class="prose prose-sm max-w-none dark:prose-invert mt-2">
-                      <div [innerHTML]="infographicTextOutlineHtml()"></div>
-                    </div>
+                    <app-markdown-content class="mt-2" [markdown]="info.infographicText" />
                   </details>
                 }
               </div>
@@ -429,7 +429,7 @@ import { ExportService } from '../../services/export.service';
                 <h2 hlmCardTitle>Mindmap</h2>
                 <p hlmCardDescription>AI-generated Mermaid mindmap of this project.</p>
               </div>
-              @if (mindmapFacade.svg()) {
+              @if (mindmapFacade.mindmap()?.mermaid && mindmapRendered()) {
                 <button
                   hlmBtn
                   variant="outline"
@@ -467,7 +467,7 @@ import { ExportService } from '../../services/export.service';
                   <ng-icon name="lucideX" />
                 </button>
               </div>
-            } @else if (mindmapFacade.svg(); as svg) {
+            } @else if (mindmapFacade.mindmap(); as mindmap) {
               @if (mindmapFacade.isGenerating()) {
                 <div
                   class="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
@@ -481,63 +481,17 @@ import { ExportService } from '../../services/export.service';
                 [class.pointer-events-none]="mindmapFacade.isGenerating()"
                 class="transition-opacity"
               >
-                <div
-                  id="mindmap-svg-container"
-                  class="relative h-[28rem] overflow-hidden rounded-md border bg-background touch-none"
-                  [class.cursor-grab]="!mindmapIsPanning()"
-                  [class.cursor-grabbing]="mindmapIsPanning()"
-                  (wheel)="onMindmapWheel($event)"
-                  (pointerdown)="onMindmapPointerDown($event)"
-                  (pointermove)="onMindmapPointerMove($event)"
-                  (pointerup)="onMindmapPointerUp($event)"
-                  (pointercancel)="onMindmapPointerUp($event)"
-                  (pointerleave)="onMindmapPointerUp($event)"
-                >
-                  <div
-                    class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm"
-                    (pointerdown)="$event.stopPropagation()"
-                  >
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      (click)="zoomOutMindmap()"
-                      aria-label="Zoom out"
-                    >
-                      -
-                    </button>
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      (click)="zoomInMindmap()"
-                      aria-label="Zoom in"
-                    >
-                      +
-                    </button>
-                    <button
-                      hlmBtn
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      (click)="resetMindmapViewport()"
-                    >
-                      Reset
-                    </button>
-                    <span class="text-xs text-muted-foreground">{{ mindmapZoomPercent() }}%</span>
-                  </div>
-                  <div
-                    class="origin-top-left p-3 select-none will-change-transform"
-                    [style.transform]="mindmapTransform()"
-                    [innerHTML]="svg"
-                  ></div>
-                </div>
+                <app-mermaid-mindmap-viewer
+                  [definition]="mindmap.mermaid"
+                  renderIdPrefix="project-mindmap"
+                  containerId="mindmap-svg-container"
+                  ariaLabel="Project mindmap"
+                  (renderedChange)="mindmapRendered.set($event)"
+                />
                 <p class="mt-2 text-xs text-muted-foreground">
-                  Retrieved {{ mindmapFacade.mindmap()?.retrievedCount ?? 0 }} context chunks.
+                  Retrieved {{ mindmap.retrievedCount }} context chunks.
                 </p>
-                @if (mindmapFacade.mindmap()?.warning; as warning) {
+                @if (mindmap.warning; as warning) {
                   <p class="text-xs text-muted-foreground">{{ warning }}</p>
                 }
               </div>
@@ -830,10 +784,6 @@ import { ExportService } from '../../services/export.service';
   `,
 })
 export class ProjectDetailPage implements OnInit, OnDestroy {
-  private static readonly MINDMAP_MIN_ZOOM = 0.35;
-  private static readonly MINDMAP_MAX_ZOOM = 3;
-  private static readonly MINDMAP_BUTTON_ZOOM_FACTOR = 1.2;
-
   private readonly projectFacade = inject(ProjectFacade);
   private readonly orgFacade = inject(OrganizationFacade);
   private readonly trainingFacade = inject(TrainingFacade);
@@ -844,12 +794,8 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   private readonly exportService = inject(ExportService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly markdown = new Marked({ gfm: true, breaks: true });
 
   private projectChannel: RealtimeChannel | null = null;
-  private activeMindmapPointerId: number | null = null;
-  private lastMindmapPointerX = 0;
-  private lastMindmapPointerY = 0;
 
   protected readonly isLoading = signal(true);
   protected readonly isAssetBootstrapLoading = signal(false);
@@ -862,15 +808,7 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
   protected readonly isExportingInfographic = signal(false);
   protected readonly isExportingAudio = signal(false);
   protected readonly isExportingVideo = signal(false);
-  protected readonly mindmapScale = signal(1);
-  protected readonly mindmapOffsetX = signal(0);
-  protected readonly mindmapOffsetY = signal(0);
-  protected readonly mindmapIsPanning = signal(false);
-  protected readonly mindmapTransform = computed(
-    () =>
-      `translate(${this.mindmapOffsetX()}px, ${this.mindmapOffsetY()}px) scale(${this.mindmapScale()})`,
-  );
-  protected readonly mindmapZoomPercent = computed(() => Math.round(this.mindmapScale() * 100));
+  protected readonly mindmapRendered = signal(false);
 
   protected readonly projectTrainings = computed<readonly TrainingSummary[]>(() => {
     const projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
@@ -887,23 +825,6 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
     if (!proj) return false;
     return !!(proj.githubLink || proj.jiraLink || proj.confluenceLink);
   });
-
-  protected readonly infographicTextOutlineHtml = computed(() => {
-    const text = this.infographicFacade.infographic()?.infographicText;
-    if (!text) return '';
-
-    const parsed = this.markdown.parse(text);
-    return typeof parsed === 'string' ? parsed : '';
-  });
-
-  constructor() {
-    effect(() => {
-      const svg = this.mindmapFacade.svg();
-      if (svg) {
-        this.resetMindmapViewport();
-      }
-    });
-  }
 
   async ngOnInit(): Promise<void> {
     const projectId = this.route.snapshot.paramMap.get('projectId');
@@ -1050,96 +971,6 @@ export class ProjectDetailPage implements OnInit, OnDestroy {
       this.isAssetBootstrapLoading.set(false);
       this.subscribeToProjectChanges(project.id);
     }
-  }
-
-  // -- Mermaid mindmap pan/zoom --
-
-  protected zoomInMindmap(): void {
-    this.applyMindmapZoom(ProjectDetailPage.MINDMAP_BUTTON_ZOOM_FACTOR);
-  }
-
-  protected zoomOutMindmap(): void {
-    this.applyMindmapZoom(1 / ProjectDetailPage.MINDMAP_BUTTON_ZOOM_FACTOR);
-  }
-
-  protected resetMindmapViewport(): void {
-    this.mindmapScale.set(1);
-    this.mindmapOffsetX.set(0);
-    this.mindmapOffsetY.set(0);
-    this.mindmapIsPanning.set(false);
-    this.activeMindmapPointerId = null;
-  }
-
-  protected onMindmapWheel(event: WheelEvent): void {
-    event.preventDefault();
-    const container = event.currentTarget as HTMLElement | null;
-    if (!container) return;
-
-    const rect = container.getBoundingClientRect();
-    const anchorX = event.clientX - rect.left;
-    const anchorY = event.clientY - rect.top;
-    const zoomFactor = Math.exp(-event.deltaY * 0.0015);
-    this.applyMindmapZoom(zoomFactor, anchorX, anchorY);
-  }
-
-  protected onMindmapPointerDown(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    const container = event.currentTarget as HTMLElement | null;
-    if (!container) return;
-
-    container.setPointerCapture(event.pointerId);
-    this.activeMindmapPointerId = event.pointerId;
-    this.lastMindmapPointerX = event.clientX;
-    this.lastMindmapPointerY = event.clientY;
-    this.mindmapIsPanning.set(true);
-  }
-
-  protected onMindmapPointerMove(event: PointerEvent): void {
-    if (!this.mindmapIsPanning()) return;
-    if (this.activeMindmapPointerId !== event.pointerId) return;
-
-    const deltaX = event.clientX - this.lastMindmapPointerX;
-    const deltaY = event.clientY - this.lastMindmapPointerY;
-    this.lastMindmapPointerX = event.clientX;
-    this.lastMindmapPointerY = event.clientY;
-
-    this.mindmapOffsetX.update((x) => x + deltaX);
-    this.mindmapOffsetY.update((y) => y + deltaY);
-  }
-
-  protected onMindmapPointerUp(event: PointerEvent): void {
-    if (this.activeMindmapPointerId !== event.pointerId) return;
-
-    const container = event.currentTarget as HTMLElement | null;
-    if (container?.hasPointerCapture(event.pointerId)) {
-      container.releasePointerCapture(event.pointerId);
-    }
-
-    this.activeMindmapPointerId = null;
-    this.mindmapIsPanning.set(false);
-  }
-
-  private applyMindmapZoom(zoomFactor: number, anchorX = 0, anchorY = 0): void {
-    const currentScale = this.mindmapScale();
-    const nextScale = this.clamp(
-      currentScale * zoomFactor,
-      ProjectDetailPage.MINDMAP_MIN_ZOOM,
-      ProjectDetailPage.MINDMAP_MAX_ZOOM,
-    );
-    if (nextScale === currentScale) return;
-
-    const currentOffsetX = this.mindmapOffsetX();
-    const currentOffsetY = this.mindmapOffsetY();
-    const localX = (anchorX - currentOffsetX) / currentScale;
-    const localY = (anchorY - currentOffsetY) / currentScale;
-
-    this.mindmapScale.set(nextScale);
-    this.mindmapOffsetX.set(anchorX - localX * nextScale);
-    this.mindmapOffsetY.set(anchorY - localY * nextScale);
-  }
-
-  private clamp(value: number, min: number, max: number): number {
-    return Math.min(max, Math.max(min, value));
   }
 
   // -- Status helpers --

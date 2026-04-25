@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { ChangeDetectionStrategy, Component, input, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideFolder,
@@ -10,11 +11,12 @@ import {
   lucideTrophy,
 } from '@ng-icons/lucide';
 import { HlmSidebarImports } from '@app/ui/sidebar';
-import type { NavItem } from './nav.config';
+import { filter, map, startWith } from 'rxjs';
+import { isNavItemActive, type NavItem } from './nav.config';
 
 @Component({
   selector: 'app-nav-main',
-  imports: [HlmSidebarImports, NgIcon, RouterLink, RouterLinkActive],
+  imports: [HlmSidebarImports, NgIcon, RouterLink],
   providers: [
     provideIcons({
       lucideFolder,
@@ -35,10 +37,7 @@ import type { NavItem } from './nav.config';
             <a
               hlmSidebarMenuButton
               [routerLink]="item.url"
-              routerLinkActive
-              #rla="routerLinkActive"
-              [routerLinkActiveOptions]="item.url === '/' ? { exact: true } : { exact: false }"
-              [isActive]="rla.isActive"
+              [isActive]="isActive(item)"
             >
               <ng-icon [name]="item.icon" />
               <span>{{ item.title }}</span>
@@ -50,5 +49,19 @@ import type { NavItem } from './nav.config';
   `,
 })
 export class NavMain {
+  private readonly router = inject(Router);
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+      startWith(this.router.url),
+    ),
+    { requireSync: true },
+  );
+
   readonly items = input.required<readonly NavItem[]>();
+
+  protected isActive(item: NavItem): boolean {
+    return isNavItemActive(item, this.currentUrl());
+  }
 }

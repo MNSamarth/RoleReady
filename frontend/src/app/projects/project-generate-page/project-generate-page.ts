@@ -60,10 +60,6 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
   { key: 'video', label: 'Video', icon: 'lucidePlay' },
 ];
 
-// TODO: Remove this temporary confirmation once dedicated billing keys are configured per environment.
-const TEMP_BILLING_CONFIRMATION_MESSAGE =
-  "Billing may use Daisuke's OpenAI key and Ryuya's Gemini key. Generate anyway?";
-
 @Component({
   selector: 'app-project-generate-page',
   imports: [
@@ -505,7 +501,6 @@ export class ProjectGeneratePage implements OnInit {
   protected async onSubmit(): Promise<void> {
     const proj = this.project();
     if (!proj || !this.canGenerate()) return;
-    if (!window.confirm(TEMP_BILLING_CONFIRMATION_MESSAGE)) return;
 
     this.submitError.set(null);
     this.isSubmitting.set(true);

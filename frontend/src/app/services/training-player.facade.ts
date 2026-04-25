@@ -2,7 +2,6 @@ import { computed, inject, Injectable } from '@angular/core';
 import {
   formatModuleCountLabel,
   formatUpdatedAtLabel,
-  getTrainingCoverAsset,
   isViewerAssignedToTraining,
   resolveViewerTrainingProgress,
   trainingStatusToAccent,
@@ -30,7 +29,6 @@ export class TrainingPlayerFacade {
 }
 
 function toTrainingPlayerViewModel(training: TrainingSummary): TrainingPlayerViewModel {
-  const cover = getTrainingCoverAsset(training.id);
   const progress = resolveViewerTrainingProgress(training);
 
   return {
@@ -44,8 +42,11 @@ function toTrainingPlayerViewModel(training: TrainingSummary): TrainingPlayerVie
     progressLabel: progress <= 0 ? 'Not started' : `${progress}% complete`,
     progressHint: trainingStatusToHint(training.status, training.viewerAssignmentStatus),
     accent: trainingStatusToAccent(training.status),
-    imageUrl: cover.url,
-    imageAlt: `${training.title} cover image: ${cover.alt}`,
+    imageUrl: training.coverImageUrl,
+    imageAlt: training.coverImageUrl
+      ? `${training.title} generated training cover`
+      : `Generated cover image is not available for ${training.title}`,
+    coverImageStatus: training.coverImageStatus,
     updatedAtLabel: formatUpdatedAtLabel(training.updatedAt),
     updatedAt: training.updatedAt,
     resources: [],

@@ -35,6 +35,11 @@ class TrainingRow(TypedDict, total=False):
     description: str | None
     status: str
     created_by: str
+    cover_image_url: str | None
+    cover_image_status: str
+    cover_image_prompt: str | None
+    cover_image_error: str | None
+    cover_image_generated_at: str | None
     created_at: str
     updated_at: str
 
