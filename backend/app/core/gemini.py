@@ -183,21 +183,31 @@ def count_tokens(prompt: str) -> int:
 
 def generate_image(prompt: str, output_file: str) -> str:
     """
-    Generates an image using Imagen 3 and saves it to the output file.
+    Generates an image using gemini-3-pro-image-preview and saves it to the output file.
     """
-    IMAGE_MODEL = "imagen-4.0-generate-001"
+    IMAGE_MODEL = "gemini-3-pro-image-preview"
     try:
-        response = _get_client().models.generate_images(
+        response = _get_client().models.generate_content(
             model=IMAGE_MODEL,
-            prompt=prompt,
-            config=genai.types.GenerateImagesConfig(
-                number_of_images=1,
+            contents=[prompt],
+            config=genai.types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=genai.types.ImageConfig(aspect_ratio="16:9", image_size="2K"),
             )
         )
-        if response.generated_images:
-            image = response.generated_images[0]
-            with open(output_file, "wb") as f:
-                f.write(image.image.image_bytes)
+        saved = False
+        for part in getattr(response, "parts", None) or []:
+            try:
+                if getattr(part, "inline_data", None) is None:
+                    continue
+                img = part.as_image()
+                img.save(output_file)
+                saved = True
+                break
+            except Exception:
+                continue
+                
+        if saved:
             return output_file
         return ""
     except Exception as e:

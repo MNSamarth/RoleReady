@@ -97,36 +97,35 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
 
     logger.info("Successfully generated text outline.")
 
-    # 2. Generate Image
     logger.info("Generating visual prompt for image generation...")
-    prompt_visual = f"""
-    Create a detailed visual prompt for an AI image generator (like Imagen) to create a high-quality, professional technical infographic image.
-    
-    **Visual Style**: 
-    - Clean, modern, and tech-focused (e.g., blueprints, isometric diagrams, glassmorphism).
-    - Use a layout that distinctly separates "What it is", "Features", and "Architecture".
-    - visual representations for the architecture (databases, servers, code blocks connection lines).
-    
-    **Content to Visualize**:
-    {text_result}
-    
-    Output ONLY the detailed prompt text for the image generator.
-    """
-    
-    try:
-        visual_prompt = generate_content(prompt_visual)
-    except Exception:
-        visual_prompt = None
+    # Using a direct, strict prompt for gemini-3-pro-image-preview to avoid hallucinations
+    visual_prompt = f"""
+Create ONE full-bleed educational technical infographic image (16:9).
 
-    if not visual_prompt:
-        logger.warning("Failed to generate specific visual prompt. Using fallback.")
-        visual_prompt = (
-            "A high-quality, professional technical infographic image titled 'Project Architecture'. "
-            "Visual style: Modern, clean, blueprint or glassmorphism style. "
-            "Content: Sections for 'Overview', 'Features', and 'Tech Stack'. "
-            "Use charts, icons, and connection lines to represent data flow and technical components. "
-            "Blue and teal color palette."
-        )
+Core requirements:
+- The text must be highly legible, accurate, and free of hallucinations or gibberish.
+- Use a layout that distinctly separates "What it is", "Features", and "Architecture".
+- Incorporate visual representations for the architecture (databases, servers, connection lines).
+
+Composition:
+- Make it a single cohesive diagram/picture that fills the whole frame.
+- Place the key points as natural callout labels near relevant parts of the graphic.
+- Use arrows/leader lines from callouts to the relevant parts.
+- If a point is already clearly present as text in the image, do NOT duplicate it.
+
+Typography:
+- Large readable sans-serif text, high contrast, legible at 1920x1080.
+- Short phrases only; no paragraphs; avoid tiny labels. 
+- Ensure all spelled words exactly match the provided content.
+
+Style:
+- Clean, modern, and tech-focused (e.g., blueprints, isometric diagrams, glassmorphism style).
+- No faces/people. No watermarks/logos.
+- Keep generous safe margins so nothing gets cropped.
+
+Content to Visualize (use verbatim where possible):
+{text_result}
+"""
 
     logger.debug("Visual Prompt: %s...", visual_prompt[:100])
 
