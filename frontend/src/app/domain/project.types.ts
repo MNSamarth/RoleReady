@@ -43,12 +43,15 @@ export interface CreateProjectPayload {
 }
 
 export type ProjectAssetType = 'summary' | 'infographic' | 'mindmap' | 'audio' | 'video';
+export type ProjectAssetVisualPreviewType = 'image' | 'mermaid';
 
 export interface ProjectAsset {
   readonly assetType: ProjectAssetType;
   readonly title: string;
   readonly available: boolean;
   readonly preview: string | null;
+  readonly visualPreview: string | null;
+  readonly visualPreviewType: ProjectAssetVisualPreviewType | null;
 }
 
 export interface UpdateProjectPayload {

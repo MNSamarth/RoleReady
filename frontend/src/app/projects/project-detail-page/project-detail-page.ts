@@ -332,29 +332,28 @@ import { MermaidMindmapViewer } from '../../shared/ui/mermaid-mindmap-viewer';
                 [class.pointer-events-none]="infographicFacade.isGenerating()"
                 class="transition-opacity"
               >
-                <div class="flex flex-wrap gap-4">
+                <div>
                   @if (info.imageUrl) {
                     <hlm-dialog>
                       <button
                         hlmDialogTrigger
-                        hlmItem
-                        variant="outline"
-                        class="w-56 shrink-0 cursor-pointer hover:bg-accent/50"
+                        type="button"
+                        class="group w-full cursor-zoom-in overflow-hidden rounded-lg border border-border bg-muted/30 p-0 text-left transition hover:bg-accent/40"
                       >
-                        <div hlmItemHeader>
-                          <img
-                            [src]="info.imageUrl"
-                            alt="Project infographic"
-                            class="aspect-square w-full rounded-sm object-cover"
-                          />
-                        </div>
-                        <div hlmItemContent>
-                          <div hlmItemTitle>{{ formatDate(info.createdAt) }}</div>
-                          <p hlmItemDescription>TODO: description</p>
+                        <img
+                          [src]="info.imageUrl"
+                          alt="Project infographic"
+                          class="w-full rounded-t-lg object-contain transition group-hover:opacity-95"
+                        />
+                        <div class="px-3 py-2 text-xs text-muted-foreground">
+                          Generated {{ formatDate(info.createdAt) }}
                         </div>
                       </button>
                       <ng-template hlmDialogPortal>
-                        <div hlmDialogContent class="sm:max-w-2xl p-2">
+                        <div
+                          hlmDialogContent
+                          class="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] p-2 sm:w-[80vw] sm:max-w-[80vw]"
+                        >
                           <button
                             hlmBtn
                             variant="ghost"
@@ -368,7 +367,7 @@ import { MermaidMindmapViewer } from '../../shared/ui/mermaid-mindmap-viewer';
                           <img
                             [src]="info.imageUrl"
                             alt="Project infographic"
-                            class="w-full rounded-md"
+                            class="max-h-[85vh] w-full rounded-md object-contain"
                           />
                         </div>
                       </ng-template>
@@ -539,7 +538,7 @@ import { MermaidMindmapViewer } from '../../shared/ui/mermaid-mindmap-viewer';
           <div hlmCardHeader>
             <div class="flex items-center justify-between">
               <div>
-                <h2 hlmCardTitle>Audio</h2>
+                <h2 hlmCardTitle>Radio</h2>
                 <p hlmCardDescription>AI-generated audio overview of this project.</p>
               </div>
               @if (audioFacade.audio()?.audioUrl) {

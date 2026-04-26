@@ -34,13 +34,20 @@ import { ProjectFacade } from '../../services/project.facade';
 import { ProjectService } from '../../services/project.service';
 import { TrainingFacade } from '../../services/training.facade';
 import type { OrganizationMember } from '../../domain/organization.types';
-import type { ProjectAsset, ProjectAssetType } from '../../domain/project.types';
+import type {
+  ProjectAsset,
+  ProjectAssetType,
+  ProjectAssetVisualPreviewType,
+} from '../../domain/project.types';
 import type { ProjectBackedTrainingAssetType } from '../../domain/training.types';
+import { MermaidMindmapViewer } from '../../shared/ui/mermaid-mindmap-viewer';
 
 interface SelectableAsset {
   readonly assetType: ProjectAssetType;
   readonly title: string;
   readonly preview: string | null;
+  readonly visualPreview: string | null;
+  readonly visualPreviewType: ProjectAssetVisualPreviewType | null;
   readonly icon: string;
   readonly selected: boolean;
   readonly sortOrder: number;
@@ -52,6 +59,17 @@ interface SelectableMember {
   readonly email: string;
   readonly avatarUrl: string | null;
   readonly selected: boolean;
+}
+
+interface VisualPreviewOverlay {
+  readonly assetType: ProjectAssetType;
+  readonly title: string;
+  readonly visualPreview: string;
+  readonly visualPreviewType: ProjectAssetVisualPreviewType;
+  readonly top: number;
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 const ASSET_TYPE_TO_MODULE_TYPE: Record<ProjectAssetType, ProjectBackedTrainingAssetType> = {
@@ -85,6 +103,7 @@ const ASSET_ICON: Record<ProjectAssetType, string> = {
     HlmLabelImports,
     HlmSkeletonImports,
     HlmSpinnerImports,
+    MermaidMindmapViewer,
   ],
   providers: [
     provideIcons({
@@ -204,35 +223,116 @@ const ASSET_ICON: Record<ProjectAssetType, string> = {
             <div class="space-y-2">
               @for (asset of selectableAssets(); track asset.assetType) {
                 <label
-                  class="flex items-start gap-4 rounded-lg border p-4 cursor-pointer transition-colors"
+                  class="flex cursor-pointer flex-col gap-3 rounded-lg border p-3 transition-colors md:flex-row md:items-start"
                   [class.border-primary]="asset.selected"
                   [class.bg-primary/5]="asset.selected"
                   [class.hover:bg-muted]="!asset.selected"
                 >
-                  <input
-                    type="checkbox"
-                    [ngModel]="asset.selected"
-                    (ngModelChange)="toggleAssetSelection(asset.assetType, $event)"
-                    class="mt-0.5 rounded"
-                  />
-                  <ng-icon [name]="asset.icon" class="mt-0.5 text-muted-foreground" />
-                  <div class="flex-1 min-w-0">
-                    <p class="text-sm font-medium">{{ asset.title }}</p>
-                    @if (asset.preview) {
-                      <p class="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                        {{ asset.preview }}
-                      </p>
-                    }
+                  <div class="flex min-w-0 flex-1 items-start gap-3">
+                    <input
+                      type="checkbox"
+                      [ngModel]="asset.selected"
+                      (ngModelChange)="toggleAssetSelection(asset.assetType, $event)"
+                      class="mt-0.5 rounded"
+                    />
+                    <ng-icon [name]="asset.icon" class="mt-0.5 shrink-0 text-muted-foreground" />
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm font-medium">{{ asset.title }}</p>
+                      @if (asset.preview) {
+                        <p class="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                          {{ asset.preview }}
+                        </p>
+                      }
+                    </div>
                   </div>
-                  @if (asset.selected) {
-                    <span hlmBadge variant="default" class="text-xs shrink-0">
-                      <ng-icon name="lucideCheck" class="mr-1" />
-                      Included
-                    </span>
+                  @if (asset.visualPreview && asset.visualPreviewType) {
+                    <div
+                      class="h-28 w-full shrink-0 cursor-zoom-in md:w-48"
+                      aria-hidden="true"
+                      (mouseenter)="showVisualPreview(asset, $event)"
+                      (mouseleave)="hideVisualPreview()"
+                    >
+                      <div
+                        class="h-full overflow-hidden rounded-md border bg-background shadow-sm transition-shadow duration-200 hover:shadow-md"
+                      >
+                        @switch (asset.visualPreviewType) {
+                          @case ('image') {
+                            <img
+                              [src]="asset.visualPreview"
+                              alt=""
+                              class="h-full w-full bg-muted/30 object-contain"
+                            />
+                          }
+                          @case ('mermaid') {
+                            <app-mermaid-mindmap-viewer
+                              [definition]="asset.visualPreview"
+                              [interactive]="false"
+                              [showControls]="false"
+                              height="100%"
+                              renderIdPrefix="training-asset-preview"
+                              [containerId]="'training-asset-preview-' + asset.assetType"
+                              ariaLabel="Mindmap preview"
+                            />
+                          }
+                        }
+                      </div>
+                    </div>
+                  } @else {
+                    <div
+                      class="pointer-events-none h-28 w-full shrink-0 overflow-hidden rounded-md border bg-background md:w-48"
+                      aria-hidden="true"
+                    >
+                      <div
+                        class="flex h-full flex-col items-center justify-center gap-2 bg-muted/30 px-3 text-center"
+                      >
+                        <ng-icon [name]="asset.icon" class="text-2xl text-muted-foreground" />
+                        <span class="text-[0.65rem] font-medium text-muted-foreground">
+                          No visual preview
+                        </span>
+                      </div>
+                    </div>
                   }
                 </label>
               }
             </div>
+            @if (hoveredPreview(); as preview) {
+              <div
+                class="pointer-events-none fixed z-[100] overflow-hidden rounded-xl border bg-background p-2 shadow-2xl ring-1 ring-foreground/10"
+                [style.top.px]="preview.top"
+                [style.left.px]="preview.left"
+                [style.width.px]="preview.width"
+                [style.height.px]="preview.height"
+                aria-hidden="true"
+              >
+                <div class="relative h-full overflow-hidden rounded-lg bg-muted/20">
+                  <span
+                    class="absolute left-2 top-2 z-10 rounded-full bg-background/90 px-2 py-0.5 text-[0.65rem] font-medium text-foreground shadow-sm"
+                  >
+                    {{ preview.title }}
+                  </span>
+                  @switch (preview.visualPreviewType) {
+                    @case ('image') {
+                      <img
+                        [src]="preview.visualPreview"
+                        alt=""
+                        class="h-full w-full object-contain"
+                      />
+                    }
+                    @case ('mermaid') {
+                      <app-mermaid-mindmap-viewer
+                        [definition]="preview.visualPreview"
+                        [interactive]="false"
+                        [showControls]="false"
+                        height="100%"
+                        renderIdPrefix="training-asset-preview-overlay"
+                        [containerId]="'training-asset-preview-overlay-' + preview.assetType"
+                        ariaLabel="Expanded mindmap preview"
+                      />
+                    }
+                  }
+                </div>
+              </div>
+            }
           }
         </div>
       </section>
@@ -314,6 +414,11 @@ const ASSET_ICON: Record<ProjectAssetType, string> = {
   `,
 })
 export class TrainingCreatePage implements OnInit {
+  private static readonly PREVIEW_OVERLAY_WIDTH_PX = 880;
+  private static readonly PREVIEW_OVERLAY_HEIGHT_PX = 560;
+  private static readonly PREVIEW_OVERLAY_GAP_PX = 16;
+  private static readonly VIEWPORT_MARGIN_PX = 16;
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly orgFacade = inject(OrganizationFacade);
@@ -331,6 +436,7 @@ export class TrainingCreatePage implements OnInit {
   protected readonly assetsLoading = signal(false);
   protected readonly membersLoading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly hoveredPreview = signal<VisualPreviewOverlay | null>(null);
   protected readonly isSaving = this.trainingFacade.isCreating;
 
   protected readonly projectId = computed(
@@ -390,6 +496,8 @@ export class TrainingCreatePage implements OnInit {
             assetType: a.assetType,
             title: a.title,
             preview: a.preview,
+            visualPreview: a.visualPreview,
+            visualPreviewType: a.visualPreviewType,
             icon: ASSET_ICON[a.assetType] ?? 'lucideFileText',
             selected: true,
             sortOrder: i,
@@ -406,6 +514,52 @@ export class TrainingCreatePage implements OnInit {
         selected: false,
       })),
     );
+  }
+
+  protected showVisualPreview(asset: SelectableAsset, event: MouseEvent): void {
+    if (!asset.visualPreview || !asset.visualPreviewType) {
+      this.hoveredPreview.set(null);
+      return;
+    }
+
+    if (!(event.currentTarget instanceof HTMLElement)) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const margin = TrainingCreatePage.VIEWPORT_MARGIN_PX;
+    const gap = TrainingCreatePage.PREVIEW_OVERLAY_GAP_PX;
+    const width = Math.min(
+      TrainingCreatePage.PREVIEW_OVERLAY_WIDTH_PX,
+      Math.max(0, window.innerWidth - margin * 2),
+    );
+    const height = Math.min(
+      TrainingCreatePage.PREVIEW_OVERLAY_HEIGHT_PX,
+      Math.max(0, window.innerHeight - margin * 2),
+    );
+
+    const rightSideLeft = rect.right + gap;
+    const fitsOnRight = rightSideLeft + width + margin <= window.innerWidth;
+    const left = fitsOnRight ? rightSideLeft : Math.max(margin, rect.left - width - gap);
+    const centeredTop = rect.top + rect.height / 2 - height / 2;
+    const top = this.clamp(
+      centeredTop,
+      margin,
+      Math.max(margin, window.innerHeight - height - margin),
+    );
+
+    this.hoveredPreview.set({
+      assetType: asset.assetType,
+      title: asset.title,
+      visualPreview: asset.visualPreview,
+      visualPreviewType: asset.visualPreviewType,
+      top,
+      left,
+      width,
+      height,
+    });
+  }
+
+  protected hideVisualPreview(): void {
+    this.hoveredPreview.set(null);
   }
 
   protected async onSubmit(): Promise<void> {
@@ -442,5 +596,9 @@ export class TrainingCreatePage implements OnInit {
     this.selectableMembers.update((members) =>
       members.map((member) => (member.userId === userId ? { ...member, selected } : member)),
     );
+  }
+
+  private clamp(value: number, min: number, max: number): number {
+    return Math.min(Math.max(value, min), max);
   }
 }

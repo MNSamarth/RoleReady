@@ -4,6 +4,7 @@ import type {
   Project,
   ProjectAsset,
   ProjectAssetType,
+  ProjectAssetVisualPreviewType,
   ProjectStatus,
   CreateProjectPayload,
   UpdateProjectPayload,
@@ -39,6 +40,15 @@ interface ProjectDocumentRow {
   readonly updated_at?: string;
 }
 
+interface ProjectAssetRow {
+  readonly asset_type: string;
+  readonly title: string;
+  readonly available: boolean;
+  readonly preview: string | null;
+  readonly visual_preview: string | null;
+  readonly visual_preview_type: string | null;
+}
+
 function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
@@ -65,6 +75,24 @@ function toProjectDocument(row: ProjectDocumentRow): ProjectDocument {
     size: row.size,
     createdAt: row.created_at ?? timestamp,
     updatedAt: row.updated_at ?? timestamp,
+  };
+}
+
+function toProjectAssetVisualPreviewType(
+  value: string | null,
+): ProjectAssetVisualPreviewType | null {
+  if (value === 'image' || value === 'mermaid') return value;
+  return null;
+}
+
+function toProjectAsset(row: ProjectAssetRow): ProjectAsset {
+  return {
+    assetType: row.asset_type as ProjectAssetType,
+    title: row.title,
+    available: row.available,
+    preview: row.preview,
+    visualPreview: row.visual_preview,
+    visualPreviewType: toProjectAssetVisualPreviewType(row.visual_preview_type),
   };
 }
 
@@ -139,19 +167,12 @@ export class ProjectService {
 
   // ── GET /projects/{id}/assets ────────────────────────────────────────
   async getProjectAssets(projectId: string): Promise<ServiceResult<ProjectAsset[]>> {
-    const result = await this.api.get<
-      { asset_type: string; title: string; available: boolean; preview: string | null }[]
-    >(`/api/v1/projects/${projectId}/assets`);
+    const result = await this.api.get<ProjectAssetRow[]>(`/api/v1/projects/${projectId}/assets`);
     if (result.errorMessage) {
       return { data: null, errorMessage: result.errorMessage };
     }
     return {
-      data: (result.data ?? []).map((row) => ({
-        assetType: row.asset_type as ProjectAssetType,
-        title: row.title,
-        available: row.available,
-        preview: row.preview,
-      })),
+      data: (result.data ?? []).map(toProjectAsset),
       errorMessage: null,
     };
   }

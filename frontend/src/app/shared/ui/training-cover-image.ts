@@ -88,7 +88,7 @@ export class TrainingCoverImage {
   readonly imageUrl = input<string | null>(null);
   readonly imageAlt = input('Training cover image');
   readonly imageStatus = input<TrainingCoverImageStatus>('pending');
-  readonly imageClass = input('h-48 w-full object-cover');
+  readonly imageClass = input('aspect-video w-full object-cover');
   readonly placeholderClass = input<string | null>(null);
   readonly showLabel = input(true);
 

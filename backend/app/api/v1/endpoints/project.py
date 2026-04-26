@@ -13,7 +13,7 @@ GET  /projects/{id}/documents       – List documents for a project
 """
 
 import logging
-from typing import List
+from typing import List, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
@@ -167,6 +167,8 @@ class ProjectAssetResponse(BaseModel):
     title: str
     available: bool
     preview: str | None = None
+    visual_preview: str | None = None
+    visual_preview_type: Literal["image", "mermaid"] | None = None
 
 
 @router.get("/{project_id}/assets", response_model=List[ProjectAssetResponse])

@@ -85,6 +85,30 @@ class EngagementRepository:
             raise InfraError(f"Failed to find active session: {exc}") from exc
         return response.data[0] if response.data else None
 
+    def list_sessions_for_trainings(
+        self,
+        *,
+        training_ids: list[str],
+        started_from: str,
+    ) -> list[LearningSessionRow]:
+        unique_training_ids = list(set(training_ids))
+        if not unique_training_ids:
+            return []
+
+        try:
+            response = (
+                self.client.schema("RoleReady")
+                .table("learning_session")
+                .select("*")
+                .in_("training_id", unique_training_ids)
+                .gte("started_at", started_from)
+                .order("started_at")
+                .execute()
+            )
+        except Exception as exc:
+            raise InfraError(f"Failed to list learning sessions: {exc}") from exc
+        return response.data or []
+
     # -- Learning Event ----------------------------------------------------
 
     def create_event(self, row: LearningEventRow) -> LearningEventRow:

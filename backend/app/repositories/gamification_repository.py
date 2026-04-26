@@ -216,6 +216,32 @@ class GamificationRepository:
             raise InfraError(f"Failed to list daily activity: {exc}") from exc
         return response.data or []
 
+    def list_daily_activity_for_users(
+        self,
+        *,
+        user_ids: list[str],
+        from_date: str,
+        to_date: str,
+    ) -> list[DailyActivityRow]:
+        unique_user_ids = list(set(user_ids))
+        if not unique_user_ids:
+            return []
+
+        try:
+            response = (
+                self.client.schema("RoleReady")
+                .table("daily_activity")
+                .select("*")
+                .in_("user_id", unique_user_ids)
+                .gte("activity_date", from_date)
+                .lte("activity_date", to_date)
+                .order("activity_date")
+                .execute()
+            )
+        except Exception as exc:
+            raise InfraError(f"Failed to list daily activity: {exc}") from exc
+        return response.data or []
+
     def increment_profile_metrics(
         self,
         *,

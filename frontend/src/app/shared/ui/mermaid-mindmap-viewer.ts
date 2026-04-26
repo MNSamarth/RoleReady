@@ -20,7 +20,10 @@ import { MermaidRendererService } from '../../services/mermaid-renderer.service'
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isRendering()) {
-      <div class="flex h-[28rem] items-center justify-center rounded-md border bg-muted/30">
+      <div
+        class="flex items-center justify-center rounded-md border bg-muted/30"
+        [style.height]="height()"
+      >
         <p class="text-sm text-muted-foreground" role="status" aria-live="polite">
           Rendering mindmap...
         </p>
@@ -37,9 +40,10 @@ import { MermaidRendererService } from '../../services/mermaid-renderer.service'
     } @else if (svg(); as renderedSvg) {
       <div
         [id]="containerId()"
-        class="relative h-[28rem] overflow-hidden rounded-md border bg-background touch-none"
-        [class.cursor-grab]="!isPanning()"
-        [class.cursor-grabbing]="isPanning()"
+        class="relative overflow-hidden rounded-md border bg-background touch-none"
+        [class.cursor-grab]="interactive() && !isPanning()"
+        [class.cursor-grabbing]="interactive() && isPanning()"
+        [style.height]="height()"
         [attr.aria-label]="ariaLabel()"
         role="img"
         (wheel)="onWheel($event)"
@@ -49,44 +53,47 @@ import { MermaidRendererService } from '../../services/mermaid-renderer.service'
         (pointercancel)="onPointerUp($event)"
         (pointerleave)="onPointerUp($event)"
       >
-        <div
-          class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm"
-          (pointerdown)="$event.stopPropagation()"
-        >
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            size="sm"
-            (click)="zoomOut()"
-            aria-label="Zoom out"
+        @if (showControls()) {
+          <div
+            class="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-background/95 px-2 py-1 shadow-sm"
+            (pointerdown)="$event.stopPropagation()"
           >
-            -
-          </button>
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            size="sm"
-            (click)="zoomIn()"
-            aria-label="Zoom in"
-          >
-            +
-          </button>
-          <button hlmBtn type="button" variant="outline" size="sm" (click)="resetViewport()">
-            Reset
-          </button>
-          <span class="text-xs text-muted-foreground">{{ zoomPercent() }}%</span>
-        </div>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="zoomOut()"
+              aria-label="Zoom out"
+            >
+              -
+            </button>
+            <button
+              hlmBtn
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="zoomIn()"
+              aria-label="Zoom in"
+            >
+              +
+            </button>
+            <button hlmBtn type="button" variant="outline" size="sm" (click)="resetViewport()">
+              Reset
+            </button>
+            <span class="text-xs text-muted-foreground">{{ zoomPercent() }}%</span>
+          </div>
+        }
         <div
-          class="origin-top-left p-3 select-none will-change-transform"
-          [style.transform]="transform()"
+          [class]="svgContentClass()"
+          [style.transform]="svgContentTransform()"
           [innerHTML]="renderedSvg"
         ></div>
       </div>
     } @else {
       <div
-        class="flex h-[28rem] items-center justify-center rounded-md border border-dashed bg-muted/30"
+        class="flex items-center justify-center rounded-md border border-dashed bg-muted/30"
+        [style.height]="height()"
       >
         <p class="text-sm text-muted-foreground">{{ emptyLabel() }}</p>
       </div>
@@ -97,6 +104,12 @@ export class MermaidMindmapViewer {
   private static readonly MIN_ZOOM = 0.35;
   private static readonly MAX_ZOOM = 3;
   private static readonly BUTTON_ZOOM_FACTOR = 1.2;
+  private static readonly INTERACTIVE_SVG_CONTENT_CLASS =
+    'origin-top-left p-3 select-none will-change-transform';
+  private static readonly PREVIEW_SVG_CONTENT_CLASS = [
+    'flex h-full w-full items-center justify-center p-2 select-none',
+    '[&_svg]:h-full [&_svg]:max-h-full [&_svg]:max-w-full [&_svg]:w-full',
+  ].join(' ');
 
   private readonly renderer = inject(MermaidRendererService);
   private readonly sanitizer = inject(DomSanitizer);
@@ -107,6 +120,9 @@ export class MermaidMindmapViewer {
   readonly containerId = input('mindmap-svg-container');
   readonly ariaLabel = input('Rendered mindmap');
   readonly emptyLabel = input('No mindmap is available.');
+  readonly height = input('28rem');
+  readonly interactive = input(true);
+  readonly showControls = input(true);
   readonly renderedChange = output<boolean>();
 
   protected readonly svg = signal<SafeHtml | null>(null);
@@ -121,6 +137,14 @@ export class MermaidMindmapViewer {
     () => `translate(${this.offsetX()}px, ${this.offsetY()}px) scale(${this.scale()})`,
   );
   protected readonly zoomPercent = computed(() => Math.round(this.scale() * 100));
+  protected readonly svgContentClass = computed(() =>
+    this.interactive()
+      ? MermaidMindmapViewer.INTERACTIVE_SVG_CONTENT_CLASS
+      : MermaidMindmapViewer.PREVIEW_SVG_CONTENT_CLASS,
+  );
+  protected readonly svgContentTransform = computed(() =>
+    this.interactive() ? this.transform() : 'none',
+  );
 
   private activePointerId: number | null = null;
   private lastPointerX = 0;
@@ -156,6 +180,7 @@ export class MermaidMindmapViewer {
   }
 
   protected onWheel(event: WheelEvent): void {
+    if (!this.interactive()) return;
     event.preventDefault();
     const container = event.currentTarget as HTMLElement | null;
     if (!container) return;
@@ -168,6 +193,7 @@ export class MermaidMindmapViewer {
   }
 
   protected onPointerDown(event: PointerEvent): void {
+    if (!this.interactive()) return;
     if (event.button !== 0) return;
     const container = event.currentTarget as HTMLElement | null;
     if (!container) return;

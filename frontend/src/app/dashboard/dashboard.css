@@ -88,10 +88,44 @@
 }
 
 .dashboard-tone-label {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.dashboard-kpi-progress,
+.dashboard-segment-bar {
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--muted) 78%, transparent);
+}
+
+.dashboard-kpi-progress {
+  height: 0.35rem;
+}
+
+.dashboard-kpi-progress > div {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--dashboard-tone-start), var(--dashboard-tone-end));
+}
+
+.dashboard-segment-bar {
+  display: flex;
+  height: 0.4rem;
+}
+
+[data-segment='completed'] {
+  background: var(--dashboard-accent-ocean-end);
+}
+
+[data-segment='in-progress'] {
+  background: var(--dashboard-accent-sky-end);
+}
+
+[data-segment='not-started'] {
+  background: var(--dashboard-accent-indigo-end);
 }
 
 .dashboard-play-button {
@@ -147,13 +181,6 @@
   --dashboard-tone-end: var(--dashboard-accent-indigo-end);
   --dashboard-tone-soft: var(--dashboard-accent-indigo-soft);
   --dashboard-tone-foreground: var(--dashboard-accent-indigo-foreground);
-}
-
-[data-tone='cyan'] {
-  --dashboard-tone-start: var(--dashboard-accent-cyan-start);
-  --dashboard-tone-end: var(--dashboard-accent-cyan-end);
-  --dashboard-tone-soft: var(--dashboard-accent-cyan-soft);
-  --dashboard-tone-foreground: var(--dashboard-accent-cyan-foreground);
 }
 
 @media (max-width: 639px) {

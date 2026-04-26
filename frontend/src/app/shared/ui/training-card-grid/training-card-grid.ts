@@ -109,8 +109,8 @@ import {
                 [imageUrl]="training.imageUrl"
                 [imageAlt]="training.imageAlt"
                 [imageStatus]="training.coverImageStatus"
-                imageClass="training-image h-48 w-full object-cover"
-                placeholderClass="training-image h-48 w-full"
+                imageClass="training-image aspect-video w-full object-cover"
+                placeholderClass="training-image aspect-video w-full"
               />
               @if (training.imageUrl) {
                 <div class="image-overlay" aria-hidden="true"></div>

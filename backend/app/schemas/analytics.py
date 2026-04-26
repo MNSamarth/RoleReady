@@ -37,6 +37,14 @@ class LearnerAnalytics(BaseModel):
     quiz_accuracy_pct: int
 
 
+class AttentionLearnerAnalytics(BaseModel):
+    user_id: str
+    display_name: Optional[str]
+    avatar_url: Optional[str]
+    overdue_assignments: int
+    not_started_assignments: int
+
+
 class BottleneckAnalysis(BaseModel):
     lesson_id: str
     lesson_title: str
@@ -51,6 +59,19 @@ class ManagerDashboardResponse(BaseModel):
     active_learners_7d: int
     total_trainings: int
     average_completion_pct: int
+    total_assignments: int
+    completed_assignments: int
+    in_progress_assignments: int
+    assigned_learners: int
+    average_progress_pct: int
+    not_started_assignments: int
+    overdue_assignments: int
+    due_soon_assignments: int
+    needs_attention_learners: int
+    engagement_rate_7d_pct: int
+    sessions_started_7d: int
+    abandoned_sessions_7d: int
+    attention_learners: list[AttentionLearnerAnalytics] = Field(default_factory=list)
     top_performers: list[LearnerAnalytics] = Field(default_factory=list)
     training_stats: list[TrainingAnalytics] = Field(default_factory=list)
     bottlenecks: list[BottleneckAnalysis] = Field(default_factory=list)

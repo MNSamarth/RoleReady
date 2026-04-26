@@ -78,7 +78,7 @@ export class Dashboard {
       this.authFacade.user()?.email,
     ),
   );
-  protected readonly summarySkeletons = Array.from({ length: 3 });
+  protected readonly summarySkeletons = Array.from({ length: 2 });
   protected readonly managerTrainings = this.dashboardFacade.managerTrainings;
   protected readonly inProgressInternTrainings = this.dashboardFacade.internInProgressTrainings;
 
