@@ -206,7 +206,7 @@ const OUTPUT_OPTIONS: readonly { key: OutputType; label: string; icon: string }[
                 } @else {
                   <p class="text-sm text-muted-foreground">No documents uploaded yet.</p>
                 }
-                
+
                 <div class="space-y-2">
                   <label hlmLabel for="generate-upload-docs" class="cursor-pointer">
                     <div class="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-muted-foreground/25 bg-muted/20 px-4 py-8 text-sm transition-colors hover:bg-muted/40">

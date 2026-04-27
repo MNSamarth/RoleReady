@@ -175,4 +175,3 @@ def process_github_repo(project_id, repo_url, github_token=None):
     )
 
     return {"inserted_count": inserted, "elapsed_seconds": elapsed}
-

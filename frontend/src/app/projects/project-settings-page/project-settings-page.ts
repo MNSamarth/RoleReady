@@ -308,7 +308,7 @@ import type { Project } from '../../domain/project.types';
                 />
               </div>
             </div>
-            
+
             @if (uploadError()) {
               <p class="text-sm text-destructive">{{ uploadError() }}</p>
             }

@@ -206,7 +206,7 @@ def generate_image(prompt: str, output_file: str) -> str:
                 break
             except Exception:
                 continue
-                
+
         if saved:
             return output_file
         return ""

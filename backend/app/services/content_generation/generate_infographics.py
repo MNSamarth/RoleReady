@@ -42,13 +42,13 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
         )
 
     logger.info("Found %d chunks of content. Preparing prompt...", len(contents))
-    
+
     full_text = "\n\n".join(contents)
-    
+
     if len(full_text) > MAX_CHARS:
         logger.debug("Content length %d exceeds limit. Truncating to %d chars.", len(full_text), MAX_CHARS)
         full_text = full_text[:MAX_CHARS] + "...(truncated)"
-    
+
     from app.services.content_generation.prompt_service import resolve_instruction
     instruction = resolve_instruction(project_id, "infographic_text")
 
@@ -80,7 +80,7 @@ def generate_infographic(project_id: str) -> Optional[Dict[str, Any]]:
 
     Make the content suitable for a technical audience but visually structured for an infographic.
     """
-    
+
     # Optional: Log token count for debugging
     # tokens = count_tokens(prompt_text)
     # print(f"Input Token Count: {tokens}")
@@ -115,7 +115,7 @@ Composition:
 
 Typography:
 - Large readable sans-serif text, high contrast, legible at 1920x1080.
-- Short phrases only; no paragraphs; avoid tiny labels. 
+- Short phrases only; no paragraphs; avoid tiny labels.
 - Ensure all spelled words exactly match the provided content.
 
 Style:
@@ -131,7 +131,7 @@ Content to Visualize (use verbatim where possible):
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     output_path = os.path.join(OUTPUT_DIR, f"{project_id}.png")
-    
+
     logger.info("Calling Imagen API to generate image at %s...", output_path)
     try:
         image_path = generate_image(visual_prompt, output_path)
@@ -143,13 +143,13 @@ Content to Visualize (use verbatim where possible):
          raise ExternalServiceError("Failed to generate infographic image")
 
     logger.info("Successfully generated infographic image: %s", image_path)
-        
+
     # Upload to Supabase Storage
     logger.info("Uploading to Supabase Storage...")
     try:
         with open(image_path, 'rb') as f:
             file_content = f.read()
-        
+
         storage_path = f"infographics/{project_id}.png"
         public_url = build_storage_repository().upload_public_asset(
             bucket_name=BUCKET_NAME,
@@ -157,15 +157,15 @@ Content to Visualize (use verbatim where possible):
             content=file_content,
             content_type="image/png",
         )
-        
+
         logger.info("Successfully uploaded to Supabase Storage: %s", storage_path)
         logger.info("Public URL: %s", public_url)
-        
+
         return {
             "text": text_result,
             "image_url": public_url
         }
-        
+
     except Exception as exc:
         logger.error("Error uploading to Supabase: %s", exc)
         raise InfraError(f"Failed to upload infographic for project {project_id}") from exc
@@ -174,10 +174,10 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python -m app.services.content_generation.generate_infographics <project_id>")
         sys.exit(1)
-    
+
     project_id = sys.argv[1]
     infographic = generate_infographic(project_id)
-    
+
     if infographic:
         print("\n--- Generated Infographic Outline ---\n")
         print(infographic.get("text", "No text generated"))

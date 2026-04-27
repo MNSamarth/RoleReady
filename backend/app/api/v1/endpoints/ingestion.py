@@ -99,7 +99,7 @@ async def ingest_github_repo(
         params = {"repo_url": str(request.repo_url)}
         if request.github_token:
             params["github_token"] = request.github_token
-            
+
         enqueue_tracked_cloud_job(
             job_id=job["id"],
             job_type="github_ingestion",

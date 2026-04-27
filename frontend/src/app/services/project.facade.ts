@@ -126,7 +126,7 @@ export class ProjectFacade {
     if (errorMessage) {
       return infraError(errorMessage);
     }
-    
+
     if (data && data.length > 0) {
       // Append the newly uploaded documents to the list
       this.documents.update(docs => [...docs, ...data]);
